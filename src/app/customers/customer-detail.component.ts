@@ -66,6 +66,24 @@ export class CustomerDetailComponent implements OnInit {
     };
   });
 
+  isCompleted = computed(() => {
+    const c = this.customer();
+    const scheds = this.schedules();
+    if (scheds.length > 0 && scheds.every((s) => Boolean(s.paid))) {
+      return (c?.outstanding_balance ?? 0) <= 0;
+    }
+    return Boolean(c && (c.total_due || 0) > 0 && (c.outstanding_balance || 0) <= 0);
+  });
+
+  excessLedgerPaise = computed(() => {
+    const c = this.customer();
+    if (!c) return 0;
+    const activeTotal = this.paymentHistory()
+      .filter((p) => !p.reversed)
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    return Math.max(0, activeTotal - (c.total_paid || 0));
+  });
+
   ngOnInit() {
     const routeId = this._route.snapshot.paramMap.get('id');
     const stateId = (

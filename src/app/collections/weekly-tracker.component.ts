@@ -7,6 +7,7 @@ import { SupabaseService } from '../supabase.service';
 import { AuthService } from '../auth/auth.service';
 import { CollectionService } from '../collection.service';
 import type { Customer } from '../customers/customer.types';
+import type { CustomerScheduleSummary, WeekScheduleStatus } from '../utils/allocation.utils';
 import { formatPaiseToINR } from '../utils/currency.utils';
 import { extractErrorMessage } from '../utils/error.utils';
 import { GlassCardComponent } from '../design-system/components/glass-card.component';
@@ -41,6 +42,8 @@ export class WeeklyTrackerComponent implements OnInit {
   customers = signal<Customer[]>([]);
   customerId = signal<string | null>(null);
   schedules = signal<any[]>([]);
+  scheduleSummary = signal<CustomerScheduleSummary | null>(null);
+  weekStatusById = signal<Record<string, WeekScheduleStatus>>({});
   selectedCustomerName = signal<string>('');
   markingAbsentScheduleId = signal<string | null>(null);
   absenceReason = '';
@@ -121,6 +124,12 @@ export class WeeklyTrackerComponent implements OnInit {
     const cid = this.customerId();
     if (!cid) return;
 
+    const summary = this.scheduleSummary();
+    if (summary?.isCompleted || summary?.totalRemainingPaise === 0) {
+      this.error.set('Loan completed — all weekly installments are already settled.');
+      return;
+    }
+
     this.loading.set(true);
     this.error.set(null);
 
@@ -132,7 +141,11 @@ export class WeeklyTrackerComponent implements OnInit {
       if (schedule?.due_amount === undefined || schedule?.due_amount === null) {
         throw new Error('Schedule due amount is not set - please generate schedules first');
       }
-      const amountPaise = schedule.due_amount;
+      const weekStatus = this.weekStatusById()[scheduleId];
+      const amountPaise = weekStatus ? weekStatus.remainingPaise : schedule.due_amount;
+      if (amountPaise <= 0) {
+        throw new Error('This week is already settled.');
+      }
 
       const res = await this._collectionService.recordWeeklyPayment(
         cid,
@@ -202,23 +215,38 @@ export class WeeklyTrackerComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.schedules.set([]);
+    this.scheduleSummary.set(null);
+    this.weekStatusById.set({});
 
     try {
-      const { data, error } = await this._supabaseService.client
-        .from('weekly_schedules')
-        .select(
-          `
+      const [schedRes, summary] = await Promise.all([
+        this._supabaseService.client
+          .from('weekly_schedules')
+          .select(
+            `
           *,
           customers!inner(name, phone)
         `,
-        )
-        .eq('customer_id', customerId)
-        .order('due_date', { ascending: true });
+          )
+          .eq('customer_id', customerId)
+          .order('due_date', { ascending: true }),
+        this._collectionService.getCustomerScheduleStatuses(customerId),
+      ]);
 
-      if (error) throw error;
+      if (schedRes.error) throw schedRes.error;
+      const data = schedRes.data || [];
       this.schedules.set(data as any[]);
+      this.scheduleSummary.set(summary);
+      if (summary) {
+        const map: Record<string, WeekScheduleStatus> = {};
+        for (const w of summary.weeks) {
+          map[w.id] = w;
+        }
+        this.weekStatusById.set(map);
+      }
       const customer = this.customers().find((c) => c.id === customerId);
-      this.selectedCustomerName.set(customer?.name || (data[0]?.customers as any)?.name || '');
+      const firstRow = data[0] as { customers?: { name?: string } } | undefined;
+      this.selectedCustomerName.set(customer?.name || firstRow?.customers?.name || '');
     } catch (err) {
       this.error.set(extractErrorMessage(err, 'Failed to load schedules'));
     } finally {

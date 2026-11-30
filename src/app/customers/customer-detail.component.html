@@ -35,7 +35,7 @@
           </svg>
           Edit Profile
         </glass-button>
-        <glass-button variant="filled" size="md" (onClick)="recordPayment()">
+        <glass-button variant="filled" size="md" [disabled]="isCompleted()" (onClick)="recordPayment()">
           <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -44,11 +44,49 @@
               d="M12 4v16m8-8H4"
             />
           </svg>
-          Record Collection
+          {{ isCompleted() ? 'Loan Completed' : 'Record Collection' }}
         </glass-button>
       </div>
     }
   </div>
+
+  @if (customer() && isCompleted()) {
+    <div
+      role="status"
+      class="rounded-[14px] p-4 bg-[var(--color-success-tint)] border border-[var(--color-success-border)] text-sm text-[var(--color-success-text)] flex flex-wrap items-center justify-between gap-3"
+    >
+      <div>
+        <strong class="block text-xs uppercase tracking-[0.1em]">
+          Account Closure · Loan Completed
+        </strong>
+        <p class="text-xs text-[var(--text-primary)] mt-1">
+          All {{ schedules().length || summary().total_weeks }} weekly installment(s) are completed ({{ formatCurrency(summary().total_paid) }} collected, ₹0.00 remaining). Further collections are locked.
+        </p>
+      </div>
+      <glass-badge status="paid">Completed</glass-badge>
+    </div>
+  }
+
+  @if (customer() && excessLedgerPaise() > 0) {
+    <div
+      role="alert"
+      class="rounded-[14px] p-4 bg-[var(--color-warning-tint)] border border-[var(--color-warning-border)] text-sm text-[var(--color-warning-text)] flex flex-wrap items-center justify-between gap-3"
+    >
+      <div>
+        <strong class="block text-xs uppercase tracking-[0.1em]">Unallocated Excess Entry</strong>
+        <p class="text-xs text-[var(--text-primary)] mt-1">
+          {{ formatCurrency(excessLedgerPaise()) }} in extra ledger payments exceed scheduled dues. Review or reverse the extra entry under the Payment Ledger tab.
+        </p>
+      </div>
+      <button
+        type="button"
+        (click)="setActiveTab('payments')"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--color-warning-border)] bg-[var(--glass-surface-base)] text-[var(--color-warning-text)] cursor-pointer"
+      >
+        Inspect Ledger
+      </button>
+    </div>
+  }
 
   @if (loading()) {
     <div class="flex justify-center py-16">

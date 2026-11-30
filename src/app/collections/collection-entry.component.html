@@ -144,15 +144,68 @@
               }
             </div>
 
+            <!-- Loan Completion Closure Warning -->
+            @if (selectedCustomerObj() && isLoanCompleted()) {
+              <div
+                role="status"
+                aria-live="polite"
+                class="rounded-xl p-4 bg-[var(--color-success-tint)] border border-[var(--color-success-border)] text-[var(--color-success-text)] space-y-2"
+              >
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <span class="text-xs font-bold uppercase tracking-[0.1em]">
+                    Closure Warning · Loan Completed
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[11px] font-bold border border-[var(--color-success-border)] bg-[var(--glass-surface-base)]"
+                  >
+                    Completed
+                  </span>
+                </div>
+                <p class="text-xs text-[var(--text-primary)] leading-relaxed">
+                  All
+                  @if (scheduleSummary(); as ss) {
+                    <strong>{{ ss.paidWeeks }} of {{ ss.totalWeeks }}</strong> weekly installment(s)
+                  } @else {
+                    scheduled installments
+                  }
+                  totaling <strong>{{ formatCurrency(selectedCustomerObj()!.total_paid || selectedCustomerObj()!.total_due) }}</strong>
+                  have been collected (<strong>₹0.00</strong> remaining). Further collections are locked to prevent duplicate or excess entries.
+                </p>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    (click)="activeTab.set('tracker')"
+                    class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--color-success-border)] bg-[var(--glass-surface-base)] text-[var(--color-success-text)] hover:opacity-90 cursor-pointer"
+                  >
+                    Inspect Weekly Schedule
+                  </button>
+                  <a
+                    [routerLink]="['/ledger']"
+                    [queryParams]="{ customerId: selectedCustomerObj()!.id }"
+                    class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-base)] text-[var(--text-primary)] hover:border-[var(--primary-accent)]"
+                  >
+                    View Ledger →
+                  </a>
+                </div>
+              </div>
+            }
+
             <!-- Collection Amount -->
             <div>
-              <label
-                for="amount"
-                class="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)] mb-1.5"
-              >
-                {{ 'collections.amount_label' | i18n }}
-                <span class="text-[var(--color-danger-text)]">*</span>
-              </label>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  for="amount"
+                  class="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  {{ 'collections.amount_label' | i18n }}
+                  <span class="text-[var(--color-danger-text)]">*</span>
+                </label>
+                @if (selectedCustomerObj() && !isLoanCompleted() && scheduleSummary()?.nextUnpaidWeek; as nextW) {
+                  <span class="text-[11px] font-mono font-semibold text-[var(--color-primary-text)]">
+                    Next: Week {{ nextW.weekNumber }} ({{ formatCurrency(nextW.remainingPaise) }} left)
+                  </span>
+                }
+              </div>
               <div class="relative rounded-xl shadow-xs">
                 <div
                   class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 z-10"
@@ -163,48 +216,98 @@
                   glassInput
                   type="number"
                   id="amount"
-                  class="pl-8! font-mono font-semibold text-xl text-[var(--text-primary)]"
+                  class="pl-8! font-mono font-semibold text-xl text-[var(--text-primary)] disabled:opacity-50"
                   placeholder="0"
                   [value]="amountInRupees()"
                   (input)="amountInRupees.set(+$any($event.target).value)"
+                  [disabled]="isLoanCompleted()"
                   min="1"
                   step="1"
                   required
                 />
               </div>
 
-              <!-- Quick Amount Preset Chips -->
-              @if (selectedCustomerObj()) {
+              <!-- Quick Amount Preset Chips (capped strictly to remaining unpaid weeks) -->
+              @if (selectedCustomerObj() && !isLoanCompleted()) {
                 <div class="mt-2.5 flex items-center gap-2 flex-wrap">
                   <span class="text-xs font-medium text-[var(--text-muted)]"
                     >{{ 'collections.quick_fill' | i18n }}</span
                   >
-                  <button
-                    type="button"
-                    (click)="setAmount(selectedCustomerObj()!.weekly_due_amount / 100)"
-                    class="px-2.5 py-1 text-xs rounded-lg border border-[var(--color-primary-border)] bg-[var(--color-primary-tint)] text-[var(--color-primary-text)] font-bold hover:bg-[var(--color-primary-border)] transition cursor-pointer shadow-xs font-mono"
-                  >
-                    1 Week ({{ formatCurrency(selectedCustomerObj()!.weekly_due_amount) }})
-                  </button>
-                  <button
-                    type="button"
-                    (click)="setAmount((selectedCustomerObj()!.weekly_due_amount * 2) / 100)"
-                    class="px-2.5 py-1 text-xs rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-elevated)] text-[var(--text-secondary)] font-bold hover:bg-[var(--color-surface-hover)] hover:text-[var(--text-primary)] transition cursor-pointer shadow-xs font-mono"
-                  >
-                    2 Weeks ({{ formatCurrency(selectedCustomerObj()!.weekly_due_amount * 2) }})
-                  </button>
-                  @if (selectedCustomerObj()!.outstanding_balance > 0) {
+                  @if (nextWeekRemainingPaise() > 0) {
                     <button
                       type="button"
-                      (click)="setAmount(selectedCustomerObj()!.outstanding_balance / 100)"
+                      (click)="setAmount(nextWeekRemainingPaise() / 100)"
+                      class="px-2.5 py-1 text-xs rounded-lg border border-[var(--color-primary-border)] bg-[var(--color-primary-tint)] text-[var(--color-primary-text)] font-bold hover:bg-[var(--color-primary-border)] transition cursor-pointer shadow-xs font-mono"
+                    >
+                      1 Week ({{ formatCurrency(nextWeekRemainingPaise()) }})
+                    </button>
+                  }
+                  @if (unpaidWeeksCount() >= 2 && twoWeeksTotalPaise() > nextWeekRemainingPaise()) {
+                    <button
+                      type="button"
+                      (click)="setAmount(twoWeeksTotalPaise() / 100)"
+                      class="px-2.5 py-1 text-xs rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-elevated)] text-[var(--text-secondary)] font-bold hover:bg-[var(--color-surface-hover)] hover:text-[var(--text-primary)] transition cursor-pointer shadow-xs font-mono"
+                    >
+                      2 Weeks ({{ formatCurrency(twoWeeksTotalPaise()) }})
+                    </button>
+                  }
+                  @if (remainingBalancePaise() > 0) {
+                    <button
+                      type="button"
+                      (click)="setAmount(remainingBalancePaise() / 100)"
                       class="px-2.5 py-1 text-xs rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-tint)] text-[var(--color-danger-text)] font-bold hover:bg-[var(--color-danger-border)] transition cursor-pointer shadow-xs font-mono"
                     >
                       {{ 'collections.clear_debt' | i18n }} ({{
-                        formatCurrency(selectedCustomerObj()!.outstanding_balance)
+                        formatCurrency(remainingBalancePaise())
                       }})
                     </button>
                   }
                 </div>
+              }
+
+              <!-- Live Inline Validation & Week-by-Week Allocation Preview -->
+              @if (amountValidationError(); as valErr) {
+                <p
+                  role="alert"
+                  class="mt-2 text-xs font-semibold text-[var(--color-danger-text)] bg-[var(--color-danger-tint)] border border-[var(--color-danger-border)] rounded-lg px-3 py-2"
+                >
+                  {{ valErr }}
+                </p>
+              } @else if (allocationPreview(); as prev) {
+                @if (prev.items.length > 0) {
+                  <div
+                    class="mt-2.5 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-muted)] p-3 space-y-1.5"
+                  >
+                    <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                      <span>Week-by-Week Application</span>
+                      @if (prev.willCompleteLoan) {
+                        <span class="text-[var(--color-success-text)]">Closes Loan as Completed</span>
+                      }
+                    </div>
+                    <div class="space-y-1">
+                      @for (item of prev.items; track item.scheduleId) {
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="text-[var(--text-secondary)]">
+                            Week {{ item.weekNumber }} ({{ item.dueDate | date: 'MMM d' }})
+                          </span>
+                          <span class="font-mono font-semibold text-[var(--text-primary)]">
+                            {{ formatCurrency(item.applyPaise) }}
+                            <span
+                              class="ml-1 text-[11px]"
+                              [class]="
+                                item.willCompleteWeek
+                                  ? 'text-[var(--color-success-text)]'
+                                  : 'text-[var(--color-warning-text)]'
+                              "
+                            >
+                              ({{ item.willCompleteWeek ? 'Paid' : formatCurrency(item.remainingAfterPaise) + ' left' }})
+                            </span>
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
               }
             </div>
 
@@ -287,8 +390,9 @@
                 type="submit"
                 customClass="w-full"
                 [loading]="loading()"
+                [disabled]="!canSubmit()"
               >
-                {{ 'collections.confirm_record' | i18n }}
+                {{ isLoanCompleted() ? 'Loan Completed (Closed)' : ('collections.confirm_record' | i18n) }}
               </glass-button>
             </div>
           </form>
@@ -364,7 +468,57 @@
                   formatCurrency(cust.total_due)
                 }}</span>
               </div>
+              <div class="flex justify-between items-center py-1.5 border-t border-[var(--glass-border-subtle)]">
+                <span class="font-medium text-[var(--text-secondary)]">Loan Status</span>
+                @if (isLoanCompleted()) {
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)]">
+                    Completed (Closed)
+                  </span>
+                } @else if (hasActiveSchedules()) {
+                  <span class="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                    {{ scheduleSummary()!.paidWeeks }} / {{ scheduleSummary()!.totalWeeks }} Weeks Paid
+                  </span>
+                } @else {
+                  <span class="text-xs font-medium text-[var(--text-muted)]">
+                    {{ cust.total_weeks || 12 }} Weeks Planned
+                  </span>
+                }
+              </div>
             </div>
+
+            @if (scheduleSummary(); as ss) {
+              @if (ss.weeks.length > 0) {
+                <div class="pt-2 border-t border-[var(--glass-border-subtle)] space-y-2">
+                  <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    <span>Week-by-Week Breakdown</span>
+                    <span>{{ ss.paidWeeks }}/{{ ss.totalWeeks }}</span>
+                  </div>
+                  <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                    @for (w of ss.weeks; track w.id) {
+                      <div
+                        class="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-muted)]"
+                      >
+                        <div class="min-w-0">
+                          <span class="font-semibold text-[var(--text-primary)]">Wk {{ w.weekNumber }}</span>
+                          <span class="ml-1.5 text-[11px] text-[var(--text-muted)]">{{ w.dueDate | date: 'MMM d' }}</span>
+                        </div>
+                        @if (w.paid) {
+                          <span class="text-[11px] font-bold text-[var(--color-success-text)]">Paid</span>
+                        } @else if (w.allocatedPaise > 0) {
+                          <span class="font-mono text-[11px] font-semibold text-[var(--color-warning-text)]">
+                            {{ formatCurrency(w.remainingPaise) }} left
+                          </span>
+                        } @else {
+                          <span class="font-mono text-[11px] text-[var(--text-secondary)]">
+                            {{ formatCurrency(w.remainingPaise) }} due
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            }
 
             <div class="pt-2">
               <a

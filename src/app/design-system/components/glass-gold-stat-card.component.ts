@@ -10,7 +10,7 @@ export type GlassGoldStatCardColor = 'primary' | 'success' | 'warning' | 'danger
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="fx-gold-stat-root" [ngClass]="surfaceClasses">
+    <div class="fx-gold-stat-root" [ngClass]="surfaceClasses" [class.is-interactive]="interactive">
       <!-- Gold gradient top bar -->
       <div class="fx-gold-accent-bar"></div>
 
@@ -27,10 +27,30 @@ export type GlassGoldStatCardColor = 'primary' | 'success' | 'warning' | 'danger
         <!-- Main Content -->
         <div class="fx-gold-stat-main">
           <!-- Label -->
-          <p class="fx-gold-label">{{ label }}</p>
+          <div class="flex items-center justify-between gap-2">
+            <p class="fx-gold-label">{{ label }}</p>
+            @if (interactive) {
+              <svg
+                class="h-3.5 w-3.5 shrink-0 text-[var(--color-primary-text)] opacity-75"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+            }
+          </div>
 
           <!-- Value -->
-          <h3 class="fx-gold-value">{{ formattedValue }}</h3>
+          <h3 class="fx-gold-value" [class.fx-gold-value--editorial]="editorialValue">
+            {{ formattedValue }}
+          </h3>
 
           <!-- Sub-value / Prefix info -->
           @if (subValue) {
@@ -60,6 +80,20 @@ export type GlassGoldStatCardColor = 'primary' | 'success' | 'warning' | 'danger
           transform var(--glass-transition-normal),
           box-shadow var(--glass-transition-normal),
           border-color var(--glass-transition-normal);
+      }
+
+      :host-context([data-theme='dark']) .fx-gold-stat-root,
+      :host-context(.dark) .fx-gold-stat-root {
+        background: linear-gradient(155deg, rgba(37, 38, 44, 0.92), rgba(22, 23, 29, 0.96));
+        border-color: rgba(201, 174, 122, 0.16);
+      }
+
+      .fx-gold-stat-root.is-interactive {
+        cursor: pointer;
+      }
+
+      .fx-gold-stat-root.is-interactive:hover {
+        border-color: rgba(201, 174, 122, 0.42);
       }
 
       .fx-gold-stat-root:hover {
@@ -174,13 +208,20 @@ export type GlassGoldStatCardColor = 'primary' | 'success' | 'warning' | 'danger
 
       .fx-gold-value {
         margin: 0;
-        font-size: clamp(1.25rem, 1.8vw, 1.7rem);
+        font-family: var(--font-sans);
+        font-size: clamp(1.25rem, 1.8vw, 1.65rem);
         font-weight: 600;
         line-height: 1.15;
-        letter-spacing: -0.045em;
-        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums lining-nums;
+        font-feature-settings: 'tnum' 1, 'lnum' 1;
         color: var(--text-primary);
         word-break: break-word;
+      }
+
+      .fx-gold-value--editorial {
+        font-size: clamp(1.38rem, 2vw, 1.78rem);
+        letter-spacing: -0.025em;
       }
 
       .fx-gold-sub-value {
@@ -215,6 +256,8 @@ export class GlassGoldStatCardComponent {
   @Input() subValue = '';
   @Input() color: GlassGoldStatCardColor = 'primary';
   @Input() trend?: number;
+  @Input() interactive = false;
+  @Input() editorialValue = false;
 
   private sanitizer = inject(DomSanitizer);
 

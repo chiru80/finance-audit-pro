@@ -134,6 +134,26 @@
       </glass-button>
     </glass-card>
   } @else {
+    @if (scheduleSummary()?.isCompleted) {
+      <div
+        role="status"
+        class="p-4 rounded-xl bg-[var(--color-success-tint)] border border-[var(--color-success-border)] text-sm text-[var(--color-success-text)] flex flex-wrap items-center justify-between gap-3"
+      >
+        <div>
+          <strong class="block uppercase tracking-[0.08em] text-xs">
+            Loan Completed · Account Closed
+          </strong>
+          <span class="text-xs text-[var(--text-primary)]">
+            All {{ scheduleSummary()!.paidWeeks }} weekly installment(s) totaling
+            {{ formatPaise(scheduleSummary()!.totalAllocatedPaise) }} are paid in full.
+          </span>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs font-bold border border-[var(--color-success-border)] bg-[var(--glass-surface-base)]">
+          Completed
+        </span>
+      </div>
+    }
+
     <glass-card
       variant="elevated"
       customClass="overflow-hidden p-0 bg-[var(--glass-surface-base)] border border-[var(--glass-border-subtle)] rounded-[14px] shadow-[var(--glass-shadow-sm)]"
@@ -184,11 +204,20 @@
                 <td
                   class="px-5 py-4 text-[var(--text-primary)] font-mono font-semibold text-right whitespace-nowrap"
                 >
-                  {{ formatPaise(schedule.due_amount) }}
+                  <div>{{ formatPaise(schedule.due_amount) }}</div>
+                  @if (weekStatusById()[schedule.id]; as ws) {
+                    @if (!ws.paid && ws.allocatedPaise > 0) {
+                      <div class="text-[11px] text-[var(--color-warning-text)]">
+                        Paid {{ formatPaise(ws.allocatedPaise) }} · {{ formatPaise(ws.remainingPaise) }} left
+                      </div>
+                    }
+                  }
                 </td>
                 <td class="px-5 py-4 text-center whitespace-nowrap">
-                  @if (schedule.paid) {
+                  @if (schedule.paid || weekStatusById()[schedule.id]?.paid) {
                     <glass-badge status="paid">Paid</glass-badge>
+                  } @else if ((weekStatusById()[schedule.id]?.allocatedPaise || 0) > 0) {
+                    <glass-badge status="pending">Partial</glass-badge>
                   } @else if (schedule.absence_recorded && schedule.absence_approved === true) {
                     <glass-badge status="neutral">Absent (Carried Forward)</glass-badge>
                   } @else if (schedule.absence_recorded && schedule.absence_approved === false) {
@@ -200,7 +229,7 @@
                   }
                 </td>
                 <td class="px-5 py-4 text-right whitespace-nowrap space-x-2">
-                  @if (!schedule.paid) {
+                  @if (!schedule.paid && !weekStatusById()[schedule.id]?.paid) {
                     @if (markingAbsentScheduleId() === schedule.id) {
                       <div class="inline-flex items-center gap-1.5">
                         <input

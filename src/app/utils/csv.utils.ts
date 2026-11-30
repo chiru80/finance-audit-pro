@@ -9,7 +9,7 @@ export function escapeCsvCell(cell: CsvCell): string {
 }
 
 export function downloadCsv(filename: string, rows: CsvCell[][]): void {
-  const csvBody = rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
+  const csvBody = '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
   const link = document.createElement('a');
   const supportsBlobUrl =
     typeof Blob !== 'undefined' &&

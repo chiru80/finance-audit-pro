@@ -319,8 +319,12 @@
                     <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--color-danger-tint)] text-[var(--color-danger-text)] border border-[var(--color-danger-border)]">
                       {{ formatCurrency(customer.outstanding_balance) }}
                     </span>
-                  } @else {
+                  } @else if ((customer.total_due || 0) > 0) {
                     <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)]">
+                      Completed · ₹0.00
+                    </span>
+                  } @else {
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--glass-surface-active)] text-[var(--text-secondary)] border border-[var(--glass-border-subtle)]">
                       ₹0.00 ({{ 'customers.clear' | i18n }})
                     </span>
                   }

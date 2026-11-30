@@ -1,0 +1,1133 @@
+<main class="ol-dashboard w-full max-w-[1440px] mx-auto space-y-6">
+  <!-- 1. Compact Welcome Header -->
+  <header class="ol-header">
+    <div class="ol-header-copy">
+      <div class="ol-eyebrow-row">
+        <span class="ol-eyebrow">Obsidian Luxe · Financial Operations</span>
+        <span class="ol-date-chip">{{ todayFormatted }}</span>
+      </div>
+      <h1 class="ol-title">{{ greeting() }}, {{ userName() }}</h1>
+      <p class="ol-subtitle">
+        Ledger-reconciled portfolio collections, overdue triage, and village performance.
+      </p>
+    </div>
+
+    <div class="ol-header-actions">
+      <div class="ol-meta-cluster">
+        <span
+          class="ol-sync-pill"
+          [class.is-error]="!!snapshotError()"
+          [title]="lastUpdatedTitle()"
+        >
+          <span class="ol-status-dot" aria-hidden="true"></span>
+          @if (snapshotLoading()) {
+            <span>Syncing ledger…</span>
+          } @else if (lastUpdatedFormatted()) {
+            <span>Updated {{ lastUpdatedFormatted() }}</span>
+          } @else {
+            <span>Awaiting sync</span>
+          }
+        </span>
+
+        <button
+          type="button"
+          class="ol-icon-btn"
+          (click)="refreshDashboard()"
+          [disabled]="snapshotLoading()"
+          title="Refresh dashboard data"
+          aria-label="Refresh dashboard data"
+        >
+          <svg
+            class="h-4 w-4"
+            [class.animate-spin]="snapshotLoading()"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="ol-notif-btn"
+          (click)="toggleNotificationsPanel()"
+          [attr.aria-expanded]="notificationsOpen()"
+          aria-label="Operational notifications and alerts"
+        >
+          <svg
+            class="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+            />
+          </svg>
+          <span class="hidden sm:inline text-xs font-semibold">Alerts</span>
+          @if (metrics(); as m) {
+            <span
+              class="ol-notif-count"
+              [class.is-alert]="m.actionCenter.totalAlerts > 0"
+            >
+              {{ m.actionCenter.totalAlerts }}
+            </span>
+          }
+        </button>
+      </div>
+
+      <div class="ol-cta-cluster">
+        <a
+          [routerLink]="['/customers/new']"
+          [queryParams]="villageNewCustomerParams()"
+          class="ol-btn ol-btn--secondary"
+        >
+          <svg
+            class="h-4 w-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
+            />
+          </svg>
+          <span>{{ 'dashboard.add_customer' | i18n }}</span>
+        </a>
+        <a [routerLink]="['/collections']" class="ol-btn ol-btn--primary">
+          <svg
+            class="h-4 w-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M12 4v16m8-8H4"
+            />
+          </svg>
+          <span>{{ 'dashboard.add_collection' | i18n }}</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Inline Notifications Drawer when bell is clicked -->
+  @if (notificationsOpen() && metrics(); as m) {
+    <section class="ol-notif-drawer" aria-label="Operational notifications summary">
+      <div class="ol-notif-drawer-head">
+        <div>
+          <h2 class="ol-card-title">Live Operations Notifications</h2>
+          <p class="ol-card-sub">Real-time exceptions detected across ledger, schedules, and outbox.</p>
+        </div>
+        <button type="button" class="ol-text-btn" (click)="notificationsOpen.set(false)">
+          Dismiss
+        </button>
+      </div>
+
+      @if (topNotifications().length === 0) {
+        <p class="text-sm text-[var(--text-secondary)]">
+          No pending operational exceptions for the active filter.
+        </p>
+      } @else {
+        <div class="ol-notif-grid">
+          @for (item of topNotifications(); track item.id) {
+            <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-notif-item">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{ item.badge }}</span>
+                  <span class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    {{ item.title }}
+                  </span>
+                </div>
+                <p class="mt-1 truncate text-xs text-[var(--text-secondary)]">{{ item.subtitle }}</p>
+              </div>
+              @if (item.amountPaise !== null) {
+                <span class="font-mono text-sm font-semibold text-[var(--text-primary)] tabular-nums">
+                  {{ item.amountPaise | money }}
+                </span>
+              }
+            </a>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  <!-- Global Filter & Report Period Control Bar -->
+  <section class="ol-control-bar" aria-label="Dashboard date and village filters">
+    <div class="ol-presets" role="group" aria-label="Collection period">
+      @for (preset of periodPresets; track preset.id) {
+        <button
+          type="button"
+          class="ol-preset-btn"
+          [class.is-active]="selectedPreset() === preset.id"
+          [attr.aria-pressed]="selectedPreset() === preset.id"
+          (click)="setPreset(preset.id)"
+        >
+          {{ preset.label }}
+        </button>
+      }
+    </div>
+
+    <div class="ol-filter-controls">
+      @if (selectedPreset() === 'custom') {
+        <div class="ol-date-inputs">
+          <label class="sr-only" for="dash-from">From date</label>
+          <input
+            id="dash-from"
+            type="date"
+            class="ol-input"
+            [ngModel]="customFrom()"
+            (ngModelChange)="customFrom.set($event)"
+          />
+          <span class="text-xs text-[var(--text-muted)]">to</span>
+          <label class="sr-only" for="dash-to">To date</label>
+          <input
+            id="dash-to"
+            type="date"
+            class="ol-input"
+            [ngModel]="customTo()"
+            (ngModelChange)="customTo.set($event)"
+          />
+        </div>
+      }
+
+      <div class="ol-village-select-wrap">
+        <label class="sr-only" for="dash-village">Filter by village</label>
+        <select
+          id="dash-village"
+          class="ol-input"
+          [ngModel]="selectedVillageId()"
+          (ngModelChange)="selectedVillageId.set($event)"
+        >
+          <option value="all">All Villages ({{ snapshot()?.villages?.length ?? 0 }})</option>
+          @for (v of snapshot()?.villages ?? []; track v.id) {
+            <option [value]="v.id">{{ v.name }}</option>
+          }
+        </select>
+      </div>
+
+      @if (selectedVillageId() !== 'all' || selectedPreset() !== 'this_month') {
+        <button type="button" class="ol-text-btn" (click)="resetFilters()">Reset</button>
+      }
+    </div>
+  </section>
+
+  @if (snapshotLoading()) {
+    <!-- Loading State -->
+    <section class="ol-panel ol-loading-shell" role="status" aria-live="polite">
+      <div class="ol-loading-bar">
+        <div class="fx-spin"></div>
+        <span class="text-sm text-[var(--text-secondary)]">
+          Loading ledger balances, collection schedules, and village analytics…
+        </span>
+      </div>
+      <div class="ol-skeleton-hero"></div>
+      <div class="ol-kpi-grid">
+        @for (item of skeletonSlots; track item) {
+          <div class="ol-skeleton-card"></div>
+        }
+      </div>
+    </section>
+  } @else if (snapshotError()) {
+    <!-- Error State -->
+    <section class="ol-error-panel" role="alert">
+      <div class="ol-error-icon">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+          />
+        </svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-base font-semibold text-[var(--text-primary)]">
+          Financial snapshot unavailable
+        </h2>
+        <p class="mt-1 text-sm text-[var(--text-secondary)]">{{ snapshotError() }}</p>
+      </div>
+      <button type="button" class="ol-btn ol-btn--secondary" (click)="refreshDashboard()">
+        Retry Sync
+      </button>
+    </section>
+  } @else if (metrics(); as m) {
+    <!-- 2. Main Financial Summary -->
+    <section class="ol-hero-surface" aria-labelledby="main-summary-heading">
+      <div class="ol-hero-ambient" aria-hidden="true"></div>
+      <div class="ol-hero-inner">
+        <div class="ol-hero-primary">
+          <div class="ol-hero-tag-row">
+            <span class="ol-eyebrow-badge">
+              <span class="ol-live-dot" aria-hidden="true"></span>
+              {{ m.dateWindow.label }}
+              @if (activeVillageName(); as vn) {
+                · {{ vn }}
+              }
+            </span>
+            <span
+              class="ol-reconcile-chip"
+              [class.is-balanced]="m.reconciliation.isBalanced"
+            >
+              {{
+                m.reconciliation.isBalanced
+                  ? 'Ledger Reconciled'
+                  : 'Allocation Check Pending'
+              }}
+            </span>
+          </div>
+
+          <p id="main-summary-heading" class="ol-hero-caption">
+            Total collections for {{ m.dateWindow.label | lowercase }}
+          </p>
+          <div class="ol-hero-amount" aria-live="polite">
+            {{ m.summary.periodCollected | money }}
+          </div>
+          <p class="ol-hero-foot">
+            {{ m.summary.periodCount }} verified ledger payment(s) · Zero reversed entries included
+          </p>
+        </div>
+
+        <div class="ol-summary-tiles">
+          <a [routerLink]="['/ledger']" class="ol-summary-tile">
+            <span class="ol-summary-label">Selected Period</span>
+            <strong class="ol-summary-value">{{ m.summary.periodCollected | money }}</strong>
+            <span class="ol-summary-meta">{{ m.summary.periodCount }} collection(s)</span>
+          </a>
+
+          <a [routerLink]="['/collections']" class="ol-summary-tile">
+            <span class="ol-summary-label">{{ 'dashboard.collected_today' | i18n }}</span>
+            <strong class="ol-summary-value">{{ m.summary.todaysCollected | money }}</strong>
+            <span class="ol-summary-meta">{{ m.summary.todaysCount }} recorded today</span>
+          </a>
+
+          <a [routerLink]="['/reports']" class="ol-summary-tile">
+            <span class="ol-summary-label">Last 7 Days</span>
+            <strong class="ol-summary-value">{{ m.summary.weeklyCollected | money }}</strong>
+            <span class="ol-summary-meta">{{ m.summary.weeklyCount }} trailing 7-day entries</span>
+          </a>
+
+          <a
+            [routerLink]="['/customers']"
+            [queryParams]="villageQueryParams()"
+            class="ol-summary-tile is-warning"
+          >
+            <span class="ol-summary-label">{{ 'dashboard.total_outstanding' | i18n }}</span>
+            <strong class="ol-summary-value">{{ m.summary.outstandingAmount | money }}</strong>
+            <span class="ol-summary-meta">
+              {{ m.kpis.customersWithDues }} borrower(s) with balance
+            </span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. KPI Cards (Clickable Drill-Downs) -->
+    <section aria-label="Key portfolio indicators">
+      <div class="ol-section-head">
+        <div>
+          <h2 class="ol-section-title">Portfolio Key Performance Indicators</h2>
+          <p class="ol-section-sub">Click any KPI card to drill down into the underlying records.</p>
+        </div>
+      </div>
+
+      <div class="ol-kpi-grid">
+        <a
+          [routerLink]="['/customers']"
+          [queryParams]="villageQueryParams()"
+          class="ol-kpi-link"
+          aria-label="View customers directory"
+        >
+          <fx-gold-stat-card
+            [label]="'dashboard.total_customers' | i18n"
+            [value]="m.kpis.totalCustomers"
+            [subValue]="m.kpis.activeCustomers + ' active · ' + m.kpis.customersWithDues + ' with dues'"
+            [icon]="statIcons.customers"
+            [interactive]="true"
+            [editorialValue]="true"
+          />
+        </a>
+
+        <a [routerLink]="['/villages']" class="ol-kpi-link" aria-label="View villages">
+          <fx-gold-stat-card
+            label="Total Villages"
+            [value]="m.kpis.totalVillages"
+            [subValue]="m.kpis.activeVillages + ' active territories'"
+            [icon]="statIcons.villages"
+            color="info"
+            [interactive]="true"
+            [editorialValue]="true"
+          />
+        </a>
+
+        <a [routerLink]="['/ledger']" class="ol-kpi-link" aria-label="View verified ledger collections">
+          <fx-gold-stat-card
+            label="Total Collections"
+            [value]="(m.kpis.totalCollectionsLifetime | money)"
+            [subValue]="'Allocated: ' + (m.kpis.totalAllocatedRecovered | money)"
+            [icon]="statIcons.collections"
+            color="success"
+            [interactive]="true"
+            [editorialValue]="true"
+          />
+        </a>
+
+        <a
+          [routerLink]="['/customers']"
+          [queryParams]="villageQueryParams()"
+          class="ol-kpi-link"
+          aria-label="View outstanding customer dues"
+        >
+          <fx-gold-stat-card
+            label="Outstanding Dues"
+            [value]="(m.kpis.outstandingDues | money)"
+            [subValue]="'Overdue: ' + (m.kpis.overdueAmount | money) + ' (' + m.kpis.overdueCount + ' wks)'"
+            [icon]="statIcons.outstanding"
+            color="warning"
+            [interactive]="true"
+            [editorialValue]="true"
+          />
+        </a>
+      </div>
+    </section>
+
+    <!-- 4. Action Center -->
+    <section class="ol-panel" aria-labelledby="action-center-title">
+      <div class="ol-panel-head">
+        <div>
+          <span class="ol-eyebrow">Decision Queue</span>
+          <h2 id="action-center-title" class="ol-card-title">Action Center</h2>
+          <p class="ol-card-sub">
+            Immediate operational bottlenecks across overdue installments, online gateways, outbox sync, and audit governance.
+          </p>
+        </div>
+
+        <div class="ol-tab-pills" role="tablist" aria-label="Action queues">
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'all'"
+            (click)="actionTab.set('all')"
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'overdue'"
+            (click)="actionTab.set('overdue')"
+          >
+            Overdue ({{ m.actionCenter.overdueTotalCount }})
+          </button>
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'pending'"
+            (click)="actionTab.set('pending')"
+          >
+            Pending ({{ m.actionCenter.pendingTotalCount }})
+          </button>
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'failed'"
+            (click)="actionTab.set('failed')"
+          >
+            Failed ({{ m.actionCenter.failedTotalCount }})
+          </button>
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'offline'"
+            (click)="actionTab.set('offline')"
+          >
+            Offline Sync ({{ m.actionCenter.offlineFailedCount + m.actionCenter.offlinePendingCount }})
+          </button>
+          <button
+            type="button"
+            class="ol-tab-pill"
+            [class.is-active]="actionTab() === 'audit'"
+            (click)="actionTab.set('audit')"
+          >
+            Audit Alerts ({{ m.actionCenter.auditAlerts.length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="ol-action-grid">
+        @if (actionTab() === 'all' || actionTab() === 'overdue') {
+          <article class="ol-queue-card">
+            <div class="ol-queue-head">
+              <div>
+                <span class="ol-queue-label is-danger">Overdue Collections</span>
+                <p class="ol-queue-stat">{{ m.actionCenter.overdueTotalAmount | money }}</p>
+              </div>
+              <span class="ol-count-chip is-danger">
+                {{ m.actionCenter.overdueTotalCount }} wk(s)
+              </span>
+            </div>
+            @if (m.actionCenter.overdueItems.length === 0) {
+              <p class="ol-queue-empty">No overdue installments prior to today.</p>
+            } @else {
+              <ul class="ol-queue-list">
+                @for (item of m.actionCenter.overdueItems; track item.id) {
+                  <li>
+                    <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-queue-row">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {{ item.title }}
+                        </p>
+                        <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
+                      </div>
+                      <span class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums">
+                        {{ item.amountPaise | money }}
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+
+        @if (actionTab() === 'all' || actionTab() === 'pending') {
+          <article class="ol-queue-card">
+            <div class="ol-queue-head">
+              <div>
+                <span class="ol-queue-label is-warning">Pending Customer Payments</span>
+                <p class="ol-queue-stat">{{ m.actionCenter.pendingTotalAmount | money }}</p>
+              </div>
+              <span class="ol-count-chip is-warning">
+                {{ m.actionCenter.pendingTotalCount }} item(s)
+              </span>
+            </div>
+            @if (m.actionCenter.pendingItems.length === 0) {
+              <p class="ol-queue-empty">No pending online settlements or unpaid dues this week.</p>
+            } @else {
+              <ul class="ol-queue-list">
+                @for (item of m.actionCenter.pendingItems; track item.id) {
+                  <li>
+                    <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-queue-row">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {{ item.title }}
+                        </p>
+                        <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
+                      </div>
+                      <span class="font-mono text-xs font-semibold text-[var(--color-warning-text)] tabular-nums">
+                        {{ item.amountPaise | money }}
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+
+        @if (actionTab() === 'all' || actionTab() === 'failed') {
+          <article class="ol-queue-card">
+            <div class="ol-queue-head">
+              <div>
+                <span class="ol-queue-label is-danger">Failed Payments</span>
+                <p class="ol-queue-stat">{{ m.actionCenter.failedTotalAmount | money }}</p>
+              </div>
+              <span class="ol-count-chip is-danger">
+                {{ m.actionCenter.failedTotalCount }} failed
+              </span>
+            </div>
+            @if (m.actionCenter.failedItems.length === 0) {
+              <p class="ol-queue-empty">Zero failed gateway transactions detected.</p>
+            } @else {
+              <ul class="ol-queue-list">
+                @for (item of m.actionCenter.failedItems; track item.id) {
+                  <li>
+                    <a [routerLink]="item.route" class="ol-queue-row">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {{ item.title }}
+                        </p>
+                        <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
+                      </div>
+                      <span class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums">
+                        {{ item.amountPaise | money }}
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+
+        @if (actionTab() === 'all' || actionTab() === 'offline') {
+          <article class="ol-queue-card">
+            <div class="ol-queue-head">
+              <div>
+                <span class="ol-queue-label is-warning">Offline Sync Queue</span>
+                <p class="ol-queue-stat">
+                  {{ m.actionCenter.offlineFailedCount }} failed · {{ m.actionCenter.offlinePendingCount }} queued
+                </p>
+              </div>
+              <a [routerLink]="['/outbox']" class="ol-link-sm">Open Outbox</a>
+            </div>
+            @if (m.actionCenter.offlineItems.length === 0) {
+              <p class="ol-queue-empty">All offline collections are synchronized with Supabase.</p>
+            } @else {
+              <ul class="ol-queue-list">
+                @for (item of m.actionCenter.offlineItems; track item.id) {
+                  <li>
+                    <a [routerLink]="item.route" class="ol-queue-row">
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {{ item.title }}
+                        </p>
+                        <p class="truncate text-xs text-[var(--color-danger-text)]">{{ item.subtitle }}</p>
+                      </div>
+                      <span class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                        {{ item.amountPaise | money }}
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+
+        @if (actionTab() === 'all' || actionTab() === 'audit') {
+          <article class="ol-queue-card ol-queue-card--wide">
+            <div class="ol-queue-head">
+              <div>
+                <span class="ol-queue-label is-champagne">Important Audit Alerts</span>
+                <p class="ol-queue-stat">{{ m.actionCenter.auditAlerts.length }} active governance signal(s)</p>
+              </div>
+              <a [routerLink]="['/audit-log']" class="ol-link-sm">Full Audit Log</a>
+            </div>
+            @if (m.actionCenter.auditAlerts.length === 0) {
+              <p class="ol-queue-empty">No pending absence approvals, reversals, or exception logs.</p>
+            } @else {
+              <ul class="ol-queue-list ol-queue-list--2col">
+                @for (item of m.actionCenter.auditAlerts; track item.id) {
+                  <li>
+                    <a [routerLink]="item.route" class="ol-queue-row">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                          <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{ item.badge }}</span>
+                          <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
+                            {{ item.title }}
+                          </p>
+                        </div>
+                        <p class="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                          {{ item.date }} · {{ item.subtitle }}
+                        </p>
+                      </div>
+                      @if (item.amountPaise !== null) {
+                        <span class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                          {{ item.amountPaise | money }}
+                        </span>
+                      }
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <!-- 5. Financial Analytics -->
+    <section class="space-y-4" aria-label="Financial analytics">
+      <div class="ol-section-head">
+        <div>
+          <h2 class="ol-section-title">Financial Analytics & Velocity</h2>
+          <p class="ol-section-sub">
+            Charts derived strictly from ledger payments, weekly schedules, and village customer balances.
+          </p>
+        </div>
+      </div>
+
+      <div class="ol-analytics-grid">
+        <!-- Monthly Collection Trends -->
+        <article class="ol-panel">
+          <div class="ol-card-head">
+            <div>
+              <h3 class="ol-card-title">Monthly Collection Trends</h3>
+              <p class="ol-card-sub">Verified ledger collections over trailing 6 months</p>
+            </div>
+            <span class="ol-chip">6 Months</span>
+          </div>
+
+          @if (hasMonthlyData()) {
+            <div class="ol-bars-6" role="list" aria-label="Monthly collections chart">
+              @for (bar of m.analytics.monthlyTrends; track bar.month) {
+                <div class="ol-bar-col" role="listitem">
+                  <span class="ol-bar-top-val">{{ formatCompactRupees(bar.amount) }}</span>
+                  <div
+                    class="ol-bar-track"
+                    role="img"
+                    [attr.aria-label]="bar.label + ': ' + (bar.amount | money)"
+                    [title]="bar.label + ': ' + (bar.amount | money) + ' (' + bar.count + ' txns)'"
+                  >
+                    <div class="ol-bar-fill" [style.height.%]="bar.heightPct"></div>
+                  </div>
+                  <span class="ol-bar-label">{{ bar.label }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="ol-chart-empty">No verified collections recorded in the past 6 months.</div>
+          }
+        </article>
+
+        <!-- Daily Collection Performance -->
+        <article class="ol-panel">
+          <div class="ol-card-head">
+            <div>
+              <h3 class="ol-card-title">Daily Collection Performance</h3>
+              <p class="ol-card-sub">
+                14-day daily velocity · Avg {{ m.analytics.dailyAverageAmount | money }}/day
+              </p>
+            </div>
+            <span class="ol-chip">Peak {{ m.analytics.dailyPeakAmount | money }}</span>
+          </div>
+
+          @if (hasDailyData()) {
+            <div class="ol-bars-14" role="list" aria-label="Daily collections performance">
+              @for (pt of m.analytics.dailyPerformance; track pt.date) {
+                <div
+                  class="ol-daily-col"
+                  role="listitem"
+                  [title]="pt.date + ': ' + (pt.amount | money) + ' (' + pt.count + ' txns)'"
+                >
+                  <div class="ol-daily-track">
+                    <div class="ol-daily-fill" [style.height.%]="pt.heightPct"></div>
+                  </div>
+                  <span class="ol-daily-label">{{ pt.date.slice(8, 10) }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="ol-chart-empty">No verified collections recorded during these 14 days.</div>
+          }
+        </article>
+
+        <!-- Collection Efficiency -->
+        <article class="ol-panel">
+          <div class="ol-card-head">
+            <div>
+              <h3 class="ol-card-title">Collection Efficiency</h3>
+              <p class="ol-card-sub">Recovered cash vs matured due installments to date</p>
+            </div>
+            <span class="ol-chip is-champagne">Real Schedules</span>
+          </div>
+
+          <div class="ol-eff-layout">
+            <div class="ol-eff-ring-wrap">
+              <svg viewBox="0 0 120 120" class="ol-eff-svg" aria-hidden="true">
+                <circle cx="60" cy="60" r="50" class="ol-eff-bg" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="50"
+                  class="ol-eff-arc"
+                  [attr.stroke-dasharray]="314.16"
+                  [attr.stroke-dashoffset]="efficiencyDashOffset()"
+                />
+              </svg>
+              <div class="ol-eff-center">
+                <strong>{{ m.analytics.collectionEfficiency.maturedEfficiencyPct }}%</strong>
+                <span>Matured</span>
+              </div>
+            </div>
+
+            <div class="ol-eff-metrics">
+              <div class="ol-eff-row">
+                <span>Collected</span>
+                <strong>{{ m.analytics.collectionEfficiency.maturedCollected | money }}</strong>
+              </div>
+              <div class="ol-eff-row">
+                <span>Due to Date</span>
+                <strong>{{ m.analytics.collectionEfficiency.maturedDue | money }}</strong>
+              </div>
+              <div class="ol-eff-row">
+                <span>Full Tenure Progress</span>
+                <strong>{{ m.analytics.collectionEfficiency.portfolioEfficiencyPct }}%</strong>
+              </div>
+              <div class="ol-progress-track">
+                <div
+                  class="ol-progress-fill"
+                  [style.width.%]="m.analytics.collectionEfficiency.portfolioEfficiencyPct"
+                ></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Outstanding Amount Trends -->
+        <article class="ol-panel">
+          <div class="ol-card-head">
+            <div>
+              <h3 class="ol-card-title">Outstanding Amount Trends</h3>
+              <p class="ol-card-sub">Cumulative scheduled dues minus cumulative ledger collections</p>
+            </div>
+            <span class="ol-chip">Current {{ m.summary.outstandingAmount | money }}</span>
+          </div>
+
+          @if (hasOutstandingTrend()) {
+            <div class="ol-line-chart-wrap">
+              <svg
+                viewBox="0 0 600 170"
+                class="ol-line-svg"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Outstanding balance trend over the last 6 months"
+              >
+                <defs>
+                  <linearGradient id="olChampagneArea" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="#c9ae7a" stop-opacity="0.34" />
+                    <stop offset="100%" stop-color="#c9ae7a" stop-opacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path [attr.d]="outstandingChartGeometry().areaPath" fill="url(#olChampagneArea)" />
+                <path
+                  [attr.d]="outstandingChartGeometry().linePath"
+                  fill="none"
+                  stroke="#c9ae7a"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+                @for (pt of outstandingChartGeometry().points; track pt.month) {
+                  <circle [attr.cx]="pt.x" [attr.cy]="pt.y" r="4.5" fill="#c9ae7a">
+                    <title>{{ pt.label }}: {{ pt.outstanding | money }}</title>
+                  </circle>
+                }
+              </svg>
+              <div class="ol-line-labels">
+                @for (pt of m.analytics.outstandingTrends; track pt.month) {
+                  <div class="ol-line-label-item">
+                    <span>{{ pt.label }}</span>
+                    <small>{{ formatCompactRupees(pt.outstanding) }}</small>
+                  </div>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="ol-chart-empty">
+              No cumulative outstanding balance history available for this scope.
+            </div>
+          }
+        </article>
+      </div>
+
+      <!-- Village-Wise Collection Performance -->
+      <article class="ol-panel">
+        <div class="ol-card-head">
+          <div>
+            <h3 class="ol-card-title">Village-Wise Collection Performance</h3>
+            <p class="ol-card-sub">
+              Collections, outstanding exposure, and efficiency by village · Click a village to filter
+            </p>
+          </div>
+          <a [routerLink]="['/villages']" class="ol-link-sm">Manage Villages</a>
+        </div>
+
+        @if (m.analytics.villagePerformance.length === 0) {
+          <div class="ol-chart-empty">No village portfolios configured yet.</div>
+        } @else {
+          <div class="ol-table-scroll">
+            <table class="ol-table">
+              <thead>
+                <tr>
+                  <th scope="col">Village</th>
+                  <th scope="col" class="text-right">Customers</th>
+                  <th scope="col" class="text-right">Period Collected</th>
+                  <th scope="col" class="text-right">Lifetime Paid</th>
+                  <th scope="col" class="text-right">Outstanding</th>
+                  <th scope="col">Efficiency</th>
+                  <th scope="col" class="text-right">Drill Down</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of m.analytics.villagePerformance; track row.villageName + row.villageId) {
+                  <tr>
+                    <td>
+                      <button
+                        type="button"
+                        class="ol-village-filter-btn"
+                        [disabled]="!row.villageId"
+                        (click)="row.villageId && selectVillageDrill(row.villageId)"
+                      >
+                        <span class="font-semibold text-[var(--text-primary)]">{{ row.villageName }}</span>
+                        @if (!row.isActive) {
+                          <span class="ol-pill ol-pill--neutral">Archived</span>
+                        }
+                      </button>
+                    </td>
+                    <td class="text-right font-mono tabular-nums">{{ row.customerCount }}</td>
+                    <td class="text-right font-mono font-semibold text-[var(--color-primary-text)] tabular-nums">
+                      {{ row.periodCollected | money }}
+                    </td>
+                    <td class="text-right font-mono text-[var(--color-success-text)] tabular-nums">
+                      {{ row.totalCollected | money }}
+                    </td>
+                    <td class="text-right font-mono text-[var(--color-warning-text)] tabular-nums">
+                      {{ row.outstanding | money }}
+                    </td>
+                    <td class="min-w-[8rem]">
+                      <div class="flex items-center gap-2">
+                        <div class="ol-progress-track flex-1">
+                          <div class="ol-progress-fill" [style.width.%]="row.efficiencyPct"></div>
+                        </div>
+                        <span class="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                          {{ row.efficiencyPct }}%
+                        </span>
+                      </div>
+                    </td>
+                    <td class="text-right">
+                      @if (row.villageId) {
+                        <a
+                          [routerLink]="['/customers']"
+                          [queryParams]="{ villageId: row.villageId }"
+                          class="ol-link-sm"
+                        >
+                          Customers →
+                        </a>
+                      } @else {
+                        <span class="text-xs text-[var(--text-muted)]">—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </article>
+    </section>
+
+    <!-- 6. Recent Activity -->
+    <section class="ol-panel ol-panel--flush" aria-labelledby="recent-activity-title">
+      <div class="ol-activity-head">
+        <div>
+          <span class="ol-eyebrow">Audit Stream</span>
+          <h2 id="recent-activity-title" class="ol-card-title">Recent Activity</h2>
+          <p class="ol-card-sub">
+            Collected, pending, overdue, failed, and reversed activity reconciled against the ledger.
+          </p>
+        </div>
+
+        <div class="ol-activity-controls">
+          <div class="ol-tab-pills" role="group" aria-label="Filter recent activity by payment status">
+            @for (tab of activityFilters; track tab.id) {
+              <button
+                type="button"
+                class="ol-tab-pill"
+                [class.is-active]="activityFilter() === tab.id"
+                (click)="activityFilter.set(tab.id)"
+              >
+                {{ tab.label }}
+              </button>
+            }
+          </div>
+
+          <input
+            type="search"
+            class="ol-input ol-search-input"
+            placeholder="Filter customer, village, ref…"
+            [ngModel]="activitySearch()"
+            (ngModelChange)="activitySearch.set($event)"
+            aria-label="Filter recent transactions"
+          />
+        </div>
+      </div>
+
+      @if (filteredActivity().length === 0) {
+        <div class="ol-empty-state">
+          <p class="text-sm font-semibold text-[var(--text-primary)]">No matching activity records</p>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]">
+            Record a weekly collection or clear filters to view ledger entries.
+          </p>
+        </div>
+      } @else {
+        <div class="ol-table-scroll">
+          <table class="ol-table">
+            <caption class="sr-only">
+              Recent transactions showing customer, village, amount, date, and payment status
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Customer</th>
+                <th scope="col">Village</th>
+                <th scope="col" class="text-right">Amount</th>
+                <th scope="col">Date</th>
+                <th scope="col">Payment Status</th>
+                <th scope="col" class="text-right">Record</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of filteredActivity(); track item.id) {
+                <tr>
+                  <td>
+                    @if (item.customerId) {
+                      <a
+                        [routerLink]="['/customers', item.customerId]"
+                        class="font-semibold text-[var(--text-primary)] hover:text-[var(--color-primary-text)]"
+                      >
+                        {{ item.customerName }}
+                      </a>
+                    } @else {
+                      <span class="font-semibold text-[var(--text-primary)]">{{ item.customerName }}</span>
+                    }
+                    <div class="text-[11px] text-[var(--text-muted)]">
+                      {{ item.methodOrSource }}
+                      @if (item.reference) {
+                        · {{ item.reference }}
+                      }
+                    </div>
+                  </td>
+                  <td class="text-[var(--text-secondary)]">{{ item.villageName }}</td>
+                  <td class="text-right font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                    {{ item.amount | money }}
+                  </td>
+                  <td class="font-mono text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                    {{ item.date }}
+                  </td>
+                  <td>
+                    <span class="ol-status-badge" [class]="'is-' + item.status">
+                      {{ activityStatusLabel(item.status) }}
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <a
+                      [routerLink]="item.route"
+                      [queryParams]="item.queryParams"
+                      class="ol-link-sm"
+                      [attr.aria-label]="'Open record for ' + item.customerName"
+                    >
+                      Inspect →
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <!-- 7. Financial Reports & Period Comparisons -->
+    <section class="ol-panel" aria-labelledby="financial-reports-title">
+      <div class="ol-panel-head">
+        <div>
+          <span class="ol-eyebrow">Comparisons & Export</span>
+          <h2 id="financial-reports-title" class="ol-card-title">Financial Reports</h2>
+          <p class="ol-card-sub">
+            Weekly & monthly period comparisons reconciled with the ledger, plus Excel CSV & PDF exports.
+          </p>
+        </div>
+
+        <div class="ol-cta-cluster ol-no-print">
+          <button
+            type="button"
+            class="ol-btn ol-btn--secondary"
+            (click)="exportExcelCsv()"
+            [disabled]="!metrics()"
+          >
+            Export Excel (CSV)
+          </button>
+          <button type="button" class="ol-btn ol-btn--secondary" (click)="exportPdfPrint()">
+            Export PDF / Print
+          </button>
+          <a [routerLink]="['/reports']" class="ol-btn ol-btn--primary">Full Reports →</a>
+        </div>
+      </div>
+
+      <div class="ol-compare-grid">
+        @for (cmp of comparisonCards(); track cmp.label) {
+          <article class="ol-compare-card">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                  {{ cmp.label }}
+                </p>
+                <p class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+                  {{ cmp.currentAmount | money }}
+                </p>
+                <p class="mt-1 text-xs text-[var(--text-secondary)]">{{ cmp.currentLabel }}</p>
+              </div>
+              @if (cmp.deltaPct !== null) {
+                <span
+                  class="ol-delta-badge"
+                  [class.is-up]="cmp.deltaAmount >= 0"
+                  [class.is-down]="cmp.deltaAmount < 0"
+                >
+                  {{ cmp.deltaAmount >= 0 ? '+' : '' }}{{ cmp.deltaPct }}%
+                </span>
+              } @else {
+                <span class="ol-delta-badge">Baseline</span>
+              }
+            </div>
+            <div class="ol-compare-foot">
+              <span>{{ cmp.previousLabel }}: {{ cmp.previousAmount | money }}</span>
+              <span
+                class="font-mono tabular-nums"
+                [class.text-[var(--color-success-text)]]="cmp.deltaAmount >= 0"
+                [class.text-[var(--color-danger-text)]]="cmp.deltaAmount < 0"
+              >
+                {{ cmp.deltaAmount >= 0 ? '+' : '' }}{{ cmp.deltaAmount | money }}
+              </span>
+            </div>
+          </article>
+        }
+
+        <article class="ol-compare-card">
+          <p class="text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+            Ledger Reconciliation Check
+          </p>
+          <p class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+            {{ m.reconciliation.ledgerVerifiedTotal | money }}
+          </p>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]">
+            Scheduled: {{ m.reconciliation.customerScheduledTotal | money }} · Allocated:
+            {{ m.reconciliation.customerAllocatedTotal | money }}
+            @if (m.reconciliation.creditBalanceTotal > 0) {
+              · Credit: {{ m.reconciliation.creditBalanceTotal | money }}
+            }
+          </p>
+          <div class="ol-compare-foot">
+            <span>Status</span>
+            <span
+              class="font-semibold"
+              [class.text-[var(--color-success-text)]]="m.reconciliation.isBalanced"
+              [class.text-[var(--color-warning-text)]]="!m.reconciliation.isBalanced"
+            >
+              {{ m.reconciliation.isBalanced ? 'Reconciled' : 'Review Schedules' }}
+            </span>
+          </div>
+        </article>
+      </div>
+    </section>
+  }
+</main>

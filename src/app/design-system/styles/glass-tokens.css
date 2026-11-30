@@ -151,10 +151,10 @@
   --gradient-obsidian: linear-gradient(120deg, #191a20 0%, #303038 55%, #66583e 100%);
   --gradient-ivory-gold: linear-gradient(120deg, #f5ead5 0%, #e9ddc5 55%, #c9ae7a 100%);
   --gradient-platinum: linear-gradient(120deg, #101116 0%, #25262c 65%, #41424a 100%);
-  --glass-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --glass-font-mono: 'Inter', ui-monospace, SFMono-Regular, monospace;
-  --font-display: 'Cormorant Garamond', Georgia, serif;
-  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --glass-font-sans: 'Inter', 'Noto Sans Telugu', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --glass-font-mono: 'Inter', 'Noto Sans Telugu', ui-monospace, SFMono-Regular, monospace;
+  --font-display: 'Cormorant Garamond', 'Noto Sans Telugu', Georgia, serif;
+  --font-ui: 'Inter', 'Noto Sans Telugu', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --glass-text-xs: 0.75rem;
   --glass-text-sm: 0.8125rem;

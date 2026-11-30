@@ -115,7 +115,16 @@ describe('CollectionService', () => {
         },
       });
 
-      const existingSchedules = [{ id: 'sch-1', due_amount: 50000, week_start_date: '2026-11-23' }];
+      const existingSchedules = [
+        {
+          id: 'sch-1',
+          due_amount: 50000,
+          week_start_date: '2026-11-23',
+          week_end_date: '2026-11-29',
+          due_date: '2026-11-23',
+          paid: false,
+        },
+      ];
       const existingCheckChain = {
         select: vi.fn(() => ({
           eq: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
@@ -149,8 +158,9 @@ describe('CollectionService', () => {
       mockSupabaseService.client.from.mockImplementation((table: string) => {
         if (table === 'weekly_schedules') {
           weeklyScheduleCalls++;
-          if (weeklyScheduleCalls === 1) return existingCheckChain;
-          if (weeklyScheduleCalls === 2) return unpaidQueryChain;
+          // Call 1: preflight getCustomerScheduleStatuses; Call 2: ensureSchedulesDirect; Call 3: unpaid query; Call 4+: update
+          if (weeklyScheduleCalls <= 2) return existingCheckChain;
+          if (weeklyScheduleCalls === 3) return unpaidQueryChain;
           return updateScheduleChain;
         }
         if (table === 'payments') return paymentsChain;
@@ -179,7 +189,16 @@ describe('CollectionService', () => {
         },
       });
 
-      const existingSchedules = [{ id: 'sch-1', due_amount: 50000, week_start_date: '2026-11-23' }];
+      const existingSchedules = [
+        {
+          id: 'sch-1',
+          due_amount: 50000,
+          week_start_date: '2026-11-23',
+          week_end_date: '2026-11-29',
+          due_date: '2026-11-23',
+          paid: false,
+        },
+      ];
       const existingCheckChain = {
         select: vi.fn(() => ({
           eq: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
@@ -213,8 +232,8 @@ describe('CollectionService', () => {
       mockSupabaseService.client.from.mockImplementation((table: string) => {
         if (table === 'weekly_schedules') {
           weeklyScheduleCalls++;
-          if (weeklyScheduleCalls === 1) return existingCheckChain;
-          if (weeklyScheduleCalls === 2) return unpaidQueryChain;
+          if (weeklyScheduleCalls <= 2) return existingCheckChain;
+          if (weeklyScheduleCalls === 3) return unpaidQueryChain;
           return updateScheduleChain;
         }
         if (table === 'payments') return paymentsChain;
@@ -232,6 +251,188 @@ describe('CollectionService', () => {
         schedule_id: 'sch-1',
         amount: 50000,
       });
+    });
+
+    it('blocks exact ₹500 collection when all weekly schedules are already completed', async () => {
+      const completedSchedules = [
+        {
+          id: 'sch-1',
+          week_start_date: '2026-11-02',
+          week_end_date: '2026-11-08',
+          due_date: '2026-11-02',
+          due_amount: 50000,
+          paid: true,
+        },
+      ];
+      mockSupabaseService.client.from.mockImplementation((table: string) => {
+        if (table === 'weekly_schedules') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn().mockResolvedValue({ data: completedSchedules, error: null }),
+            })),
+          };
+        }
+        if (table === 'payment_allocations') {
+          return {
+            select: vi.fn(() => ({
+              in: vi
+                .fn()
+                .mockResolvedValue({ data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 50000 }], error: null }),
+            })),
+          };
+        }
+        return {};
+      });
+
+      const service = createService();
+      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
+
+      expect(res.success).toBe(false);
+      expect(res.error).toContain('Loan completed');
+      expect(mockSupabaseService.client.rpc).not.toHaveBeenCalled();
+    });
+
+    it('blocks overpayment when ₹500 exceeds remaining unpaid balance across weeks', async () => {
+      const schedules = [
+        {
+          id: 'sch-1',
+          week_start_date: '2026-11-02',
+          week_end_date: '2026-11-08',
+          due_date: '2026-11-02',
+          due_amount: 50000,
+          paid: false,
+        },
+      ];
+      mockSupabaseService.client.from.mockImplementation((table: string) => {
+        if (table === 'weekly_schedules') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn().mockResolvedValue({ data: schedules, error: null }),
+            })),
+          };
+        }
+        if (table === 'payment_allocations') {
+          return {
+            select: vi.fn(() => ({
+              in: vi
+                .fn()
+                .mockResolvedValue({ data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 20000 }], error: null }),
+            })),
+          };
+        }
+        if (table === 'payment_history') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              })),
+            })),
+          };
+        }
+        return {};
+      });
+
+      const service = createService();
+      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
+
+      expect(res.success).toBe(false);
+      expect(res.error).toContain('exceeds remaining unpaid balance');
+      expect(mockSupabaseService.client.rpc).not.toHaveBeenCalled();
+    });
+
+    it('allocates week-by-week respecting prior partial allocations in fallback mode', async () => {
+      mockSupabaseService.client.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { code: '42703', message: 'column "p_payment_id" does not exist' },
+      });
+
+      const schedules = [
+        {
+          id: 'sch-1',
+          due_amount: 50000,
+          week_start_date: '2026-11-02',
+          week_end_date: '2026-11-08',
+          due_date: '2026-11-02',
+          paid: false,
+        },
+        {
+          id: 'sch-2',
+          due_amount: 50000,
+          week_start_date: '2026-11-09',
+          week_end_date: '2026-11-15',
+          due_date: '2026-11-09',
+          paid: false,
+        },
+      ];
+      const existingAllocs = [{ payment_id: 'p-prev', schedule_id: 'sch-1', amount: 20000 }];
+
+      const allocInserts: Array<{ payment_id: string; schedule_id: string; amount: number }> = [];
+      const schedUpdates: Array<{ paid: boolean }> = [];
+      let schedCall = 0;
+
+      mockSupabaseService.client.from.mockImplementation((table: string) => {
+        if (table === 'weekly_schedules') {
+          schedCall++;
+          if (schedCall <= 2) {
+            return { select: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: schedules, error: null }) })) };
+          }
+          if (schedCall === 3) {
+            return {
+              select: vi.fn().mockReturnThis(),
+              eq: vi.fn().mockReturnThis(),
+              gt: vi.fn().mockReturnThis(),
+              order: vi.fn().mockResolvedValue({ data: schedules, error: null }),
+            };
+          }
+          return {
+            update: vi.fn((payload: { paid: boolean }) => {
+              schedUpdates.push(payload);
+              return { eq: vi.fn().mockResolvedValue({ error: null }) };
+            }),
+          };
+        }
+        if (table === 'payment_allocations') {
+          return {
+            select: vi.fn(() => ({
+              in: vi.fn().mockResolvedValue({ data: existingAllocs, error: null }),
+            })),
+            insert: vi.fn((payload: { payment_id: string; schedule_id: string; amount: number }) => {
+              allocInserts.push(payload);
+              return Promise.resolve({ error: null });
+            }),
+          };
+        }
+        if (table === 'payment_history') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              })),
+            })),
+          };
+        }
+        if (table === 'payments') {
+          return {
+            insert: vi.fn(() => ({
+              select: vi.fn(() => ({
+                single: vi.fn().mockResolvedValue({ data: { id: 'pay-week-split' }, error: null }),
+              })),
+            })),
+          };
+        }
+        return {};
+      });
+
+      const service = createService();
+      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
+
+      expect(res.success).toBe(true);
+      expect(allocInserts).toEqual([
+        { payment_id: 'pay-week-split', schedule_id: 'sch-1', amount: 30000 },
+        { payment_id: 'pay-week-split', schedule_id: 'sch-2', amount: 20000 },
+      ]);
+      expect(schedUpdates[0].paid).toBe(true);
+      expect(schedUpdates[1].paid).toBe(false);
     });
 
     it('calls reverse_payment RPC cleanly via reversePayment()', async () => {

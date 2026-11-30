@@ -10,6 +10,8 @@ import {
   calculateBalanceWithAbsences,
   validateAllocation,
   canAllocatePayment,
+  computeCustomerScheduleSummary,
+  previewWeekByWeekPayment,
   type WeeklySchedule,
 } from './allocation.utils';
 
@@ -413,6 +415,107 @@ describe('Allocation Utilities', () => {
 
     it('should return false when amount mismatch', () => {
       expect(canAllocatePayment('c1', 'p1', 100000, payments)).toBe(false);
+    });
+  });
+
+  describe('computeCustomerScheduleSummary & previewWeekByWeekPayment', () => {
+    it('subtracts prior non-reversed allocations per week and detects completion', () => {
+      const schedules = [
+        {
+          id: 'w1',
+          week_start_date: '2026-11-02',
+          week_end_date: '2026-11-08',
+          due_date: '2026-11-02',
+          due_amount: 50000,
+          paid: true,
+        },
+        {
+          id: 'w2',
+          week_start_date: '2026-11-09',
+          week_end_date: '2026-11-15',
+          due_date: '2026-11-09',
+          due_amount: 50000,
+          paid: false,
+        },
+        {
+          id: 'w3',
+          week_start_date: '2026-11-16',
+          week_end_date: '2026-11-22',
+          due_date: '2026-11-16',
+          due_amount: 50000,
+          paid: false,
+        },
+      ];
+      const allocs = [
+        { payment_id: 'p1', schedule_id: 'w1', amount: 50000 },
+        { payment_id: 'p2', schedule_id: 'w2', amount: 20000 },
+        // Reversed allocation should be ignored
+        { payment_id: 'p-rev', schedule_id: 'w3', amount: 50000 },
+      ];
+
+      const summary = computeCustomerScheduleSummary(schedules, allocs, new Set(['p-rev']));
+
+      expect(summary.totalWeeks).toBe(3);
+      expect(summary.paidWeeks).toBe(1);
+      expect(summary.nextUnpaidWeek?.id).toBe('w2');
+      expect(summary.nextUnpaidWeek?.remainingPaise).toBe(30000);
+      expect(summary.totalRemainingPaise).toBe(80000);
+      expect(summary.isCompleted).toBe(false);
+
+      // Preview ₹500 (50000 paise): finishes remaining ₹300 on Week 2 and applies ₹200 to Week 3
+      const preview500 = previewWeekByWeekPayment(summary, 50000);
+      expect(preview500.excessPaise).toBe(0);
+      expect(preview500.willCompleteLoan).toBe(false);
+      expect(preview500.items).toEqual([
+        {
+          scheduleId: 'w2',
+          weekNumber: 2,
+          dueDate: '2026-11-09',
+          currentRemainingPaise: 30000,
+          applyPaise: 30000,
+          remainingAfterPaise: 0,
+          willCompleteWeek: true,
+        },
+        {
+          scheduleId: 'w3',
+          weekNumber: 3,
+          dueDate: '2026-11-16',
+          currentRemainingPaise: 50000,
+          applyPaise: 20000,
+          remainingAfterPaise: 30000,
+          willCompleteWeek: false,
+        },
+      ]);
+
+      // Preview ₹900 exceeds ₹800 remaining
+      const previewOver = previewWeekByWeekPayment(summary, 90000);
+      expect(previewOver.totalAppliedPaise).toBe(80000);
+      expect(previewOver.excessPaise).toBe(10000);
+      expect(previewOver.willCompleteLoan).toBe(false);
+
+      // Exact remaining ₹800 closes loan
+      const previewClose = previewWeekByWeekPayment(summary, 80000);
+      expect(previewClose.excessPaise).toBe(0);
+      expect(previewClose.willCompleteLoan).toBe(true);
+    });
+
+    it('marks loan as completed when all weeks have zero remaining balance', () => {
+      const summary = computeCustomerScheduleSummary(
+        [
+          {
+            id: 'w1',
+            week_start_date: '2026-11-02',
+            week_end_date: '2026-11-08',
+            due_date: '2026-11-02',
+            due_amount: 50000,
+            paid: true,
+          },
+        ],
+        [{ payment_id: 'p1', schedule_id: 'w1', amount: 50000 }],
+      );
+      expect(summary.isCompleted).toBe(true);
+      expect(summary.totalRemainingPaise).toBe(0);
+      expect(summary.nextUnpaidWeek).toBeNull();
     });
   });
 });

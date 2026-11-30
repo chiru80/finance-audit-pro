@@ -117,6 +117,18 @@ describe('Website Button & Workflow Audit', () => {
           absence_recorded: false,
           absence_approved: null,
         },
+        {
+          id: '33333333-3333-4333-8333-333333333303',
+          customer_id: CUSTOMER_ID,
+          week_start_date: '2026-12-07',
+          week_end_date: '2026-12-13',
+          due_date: '2026-12-07',
+          due_amount: 50000,
+          paid: false,
+          payment_id: null,
+          absence_recorded: false,
+          absence_approved: null,
+        },
       ],
       payments: [
         {
@@ -474,8 +486,43 @@ describe('Website Button & Workflow Audit', () => {
     cy.get('app-header button[aria-label*="Switch to"]').click();
     cy.get('app-header button[aria-label*="Switch to"]').click();
 
-    // Dashboard primary CTA links work
-    cy.get('app-premium-dashboard a[href="/customers"]').click();
+    // Header Refresh & Notifications drawer toggle
+    cy.get('app-premium-dashboard button[aria-label="Refresh dashboard data"]').click();
+    cy.get('app-premium-dashboard button[aria-label="Operational notifications and alerts"]').click();
+    cy.contains('app-premium-dashboard button', 'Dismiss').click();
+
+    // Period presets & Custom date range
+    cy.contains('app-premium-dashboard button', 'Today').click();
+    cy.contains('app-premium-dashboard button', 'Last 7 Days').click();
+    cy.contains('app-premium-dashboard button', 'All Time').click();
+    cy.contains('app-premium-dashboard button', 'Custom').click();
+    cy.get('#dash-from').should('be.visible');
+    cy.get('#dash-to').should('be.visible');
+    cy.contains('app-premium-dashboard button', 'Reset').click();
+
+    // Village dropdown filter & Reset
+    cy.get('#dash-village').select(VILLAGE_ID);
+    cy.contains('app-premium-dashboard button', 'Reset').click();
+
+    // Action Center tabs & Recent Activity filters + search
+    cy.contains('app-premium-dashboard button', 'Overdue (').click();
+    cy.contains('app-premium-dashboard button', 'Pending (').click();
+    cy.contains('app-premium-dashboard button', 'Failed (').click();
+    cy.contains('app-premium-dashboard button', 'Offline Sync (').click();
+    cy.contains('app-premium-dashboard button', 'Audit Alerts (').click();
+    cy.contains('app-premium-dashboard button', 'Overview').click();
+
+    cy.contains('app-premium-dashboard button', 'Collected').click();
+    cy.contains('app-premium-dashboard button', 'All').click();
+    cy.get('app-premium-dashboard input[aria-label="Filter recent transactions"]').type('srinu').clear();
+
+    // Excel CSV & PDF Print exports
+    cy.contains('app-premium-dashboard button', 'Export Excel (CSV)').click();
+    cy.contains('app-premium-dashboard button', 'Export PDF / Print').click();
+    cy.get('@windowPrint').should('have.been.calledOnce');
+
+    // Dashboard KPI drill-down links work
+    cy.get('app-premium-dashboard a[href="/customers"]').first().click();
     cy.url().should('include', '/customers');
   });
 

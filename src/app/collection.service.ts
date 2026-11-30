@@ -1,6 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth/auth.service';
+import {
+  computeCustomerScheduleSummary,
+  type CustomerScheduleSummary,
+  type RawAllocationRow,
+  type RawScheduleRow,
+} from './utils/allocation.utils';
+import { formatPaiseToINR } from './utils/currency.utils';
 import { toAppError } from './utils/error.utils';
 
 @Injectable({
@@ -17,6 +24,71 @@ export class CollectionService {
     setTimeout(() => this.success.set(null), 3000);
   }
 
+  /**
+   * Computes exact week-by-week balances (subtracting non-reversed partial allocations).
+   */
+  async getCustomerScheduleStatuses(
+    customerId: string,
+    direction: 'fifo' | 'lifo' = 'fifo',
+  ): Promise<CustomerScheduleSummary | null> {
+    const client = this._supabaseService.client;
+    const schedBuilder = client.from('weekly_schedules');
+    if (!schedBuilder || typeof schedBuilder.select !== 'function') {
+      return null;
+    }
+
+    const eqRes = schedBuilder
+      .select(
+        'id, week_start_date, week_end_date, due_date, due_amount, paid, payment_id, absence_recorded, absence_approved',
+      )
+      .eq('customer_id', customerId) as unknown as {
+      order?: (col: string, opts: { ascending: boolean }) => Promise<{ data: unknown; error: unknown }>;
+    } & Promise<{ data: unknown; error: unknown }>;
+
+    const { data: schedRows, error: schedErr } =
+      typeof eqRes?.order === 'function'
+        ? await eqRes.order('due_date', { ascending: true })
+        : await eqRes;
+
+    if (schedErr || !Array.isArray(schedRows)) {
+      return null;
+    }
+
+    const schedules = schedRows as RawScheduleRow[];
+    if (schedules.length === 0) {
+      return computeCustomerScheduleSummary([], [], [], direction);
+    }
+
+    let allocs: RawAllocationRow[] = [];
+    const reversedIds = new Set<string>();
+    const schedIds = schedules.map((s) => s.id).filter(Boolean);
+
+    const allocBuilder = client.from('payment_allocations');
+    if (schedIds.length > 0 && allocBuilder && typeof allocBuilder.select === 'function') {
+      const { data: allocRows } = await allocBuilder
+        .select('payment_id, schedule_id, amount')
+        .in('schedule_id', schedIds);
+      if (Array.isArray(allocRows)) {
+        allocs = allocRows as RawAllocationRow[];
+      }
+    }
+
+    const histBuilder = client.from('payment_history');
+    if (histBuilder && typeof histBuilder.select === 'function') {
+      const { data: reversedRows } = await histBuilder
+        .select('original_payment_id')
+        .eq('customer_id', customerId)
+        .eq('reversed', true);
+      if (Array.isArray(reversedRows)) {
+        for (const r of reversedRows as Array<{ original_payment_id?: string }>) {
+          if (r.original_payment_id) reversedIds.add(r.original_payment_id);
+        }
+      }
+    }
+
+    return computeCustomerScheduleSummary(schedules, allocs, reversedIds, direction);
+  }
+
   async recordWeeklyPayment(
     customerId: string,
     amount_paise: number,
@@ -25,6 +97,26 @@ export class CollectionService {
     notes: string = '',
   ) {
     try {
+      if (amount_paise <= 0) {
+        throw new Error('Amount must be greater than 0');
+      }
+
+      // Guard before touching RPC or direct fallback: never accept payments once completed
+      // or exceeding remaining unpaid balance across weeks.
+      const schedSummary = await this.getCustomerScheduleStatuses(customerId);
+      if (schedSummary && schedSummary.totalWeeks > 0) {
+        if (schedSummary.isCompleted || schedSummary.totalRemainingPaise <= 0) {
+          throw new Error(
+            'Loan completed — all weekly installments are already paid in full. No further collections allowed.',
+          );
+        }
+        if (amount_paise > schedSummary.totalRemainingPaise) {
+          throw new Error(
+            `Amount (${formatPaiseToINR(amount_paise)}) exceeds remaining unpaid balance (${formatPaiseToINR(schedSummary.totalRemainingPaise)}) across unpaid weeks.`,
+          );
+        }
+      }
+
       const { data, error } = await this._supabaseService.client.rpc('record_weekly_payment', {
         p_customer_id: customerId,
         p_amount_paise: amount_paise,
@@ -172,6 +264,66 @@ export class CollectionService {
     const client = this._supabaseService.client;
     await this.ensureSchedulesDirect(customerId, 12);
 
+    const { data: unpaid, error: schedErr } = await client
+      .from('weekly_schedules')
+      .select('id, due_amount, due_date, week_start_date, week_end_date, paid')
+      .eq('customer_id', customerId)
+      .eq('paid', false)
+      .gt('due_amount', 0)
+      .order('due_date', { ascending: true });
+
+    if (schedErr) throw this.toError(schedErr, 'Failed to load unpaid schedules');
+
+    const unpaidRows = (unpaid || []) as Array<RawScheduleRow>;
+    const unpaidIds = unpaidRows.map((s) => s.id).filter(Boolean);
+
+    const alreadyAllocatedBySchedule = new Map<string, number>();
+    const allocReadBuilder = client.from('payment_allocations');
+    if (unpaidIds.length > 0 && allocReadBuilder && typeof allocReadBuilder.select === 'function') {
+      const { data: allocRows } = await allocReadBuilder
+        .select('payment_id, schedule_id, amount')
+        .in('schedule_id', unpaidIds);
+      const reversedIds = new Set<string>();
+      const histBuilder = client.from('payment_history');
+      if (histBuilder && typeof histBuilder.select === 'function') {
+        const { data: revRows } = await histBuilder
+          .select('original_payment_id')
+          .eq('customer_id', customerId)
+          .eq('reversed', true);
+        if (Array.isArray(revRows)) {
+          for (const r of revRows as Array<{ original_payment_id?: string }>) {
+            if (r.original_payment_id) reversedIds.add(r.original_payment_id);
+          }
+        }
+      }
+      if (Array.isArray(allocRows)) {
+        for (const a of allocRows as RawAllocationRow[]) {
+          if (reversedIds.has(a.payment_id)) continue;
+          alreadyAllocatedBySchedule.set(
+            a.schedule_id,
+            (alreadyAllocatedBySchedule.get(a.schedule_id) ?? 0) + (Number(a.amount) || 0),
+          );
+        }
+      }
+    }
+
+    const totalRemaining = unpaidRows.reduce((sum, s) => {
+      const already = alreadyAllocatedBySchedule.get(s.id) ?? 0;
+      return sum + Math.max(0, Number(s.due_amount || 0) - already);
+    }, 0);
+
+    if (unpaidRows.length === 0 || totalRemaining <= 0) {
+      throw new Error(
+        'Loan completed — all weekly installments are already paid in full. No further collections allowed.',
+      );
+    }
+
+    if (amountPaise > totalRemaining) {
+      throw new Error(
+        `Amount (${formatPaiseToINR(amountPaise)}) exceeds remaining unpaid balance (${formatPaiseToINR(totalRemaining)}) across unpaid weeks.`,
+      );
+    }
+
     const { data: payment, error: paymentErr } = await client
       .from('payments')
       .insert({
@@ -189,22 +341,15 @@ export class CollectionService {
     if (paymentErr) throw this.toError(paymentErr, 'Failed to record payment');
 
     const paymentId = (payment as { id: string }).id;
-    const { data: unpaid, error: schedErr } = await client
-      .from('weekly_schedules')
-      .select('id, due_amount, due_date')
-      .eq('customer_id', customerId)
-      .eq('paid', false)
-      .gt('due_amount', 0)
-      .order('due_date', { ascending: true });
-
-    if (schedErr) throw this.toError(schedErr, 'Failed to load unpaid schedules');
-
     let remaining = amountPaise;
     let allocatedTotal = 0;
 
-    for (const sched of (unpaid || []) as Array<{ id: string; due_amount: number }>) {
+    for (const sched of unpaidRows) {
       if (remaining <= 0) break;
-      const alloc = Math.min(remaining, Number(sched.due_amount || 0));
+      const already = alreadyAllocatedBySchedule.get(sched.id) ?? 0;
+      const due = Number(sched.due_amount || 0);
+      const weekRemaining = Math.max(0, due - already);
+      const alloc = Math.min(remaining, weekRemaining);
       if (alloc <= 0) continue;
 
       const { error: allocErr } = await client.from('payment_allocations').insert({
@@ -217,7 +362,7 @@ export class CollectionService {
       const { error: updErr } = await client
         .from('weekly_schedules')
         .update({
-          paid: alloc >= sched.due_amount,
+          paid: already + alloc >= due,
           payment_id: paymentId,
           updated_at: new Date().toISOString(),
         })

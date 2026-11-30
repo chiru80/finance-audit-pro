@@ -349,3 +349,191 @@ export function canAllocatePayment(
 
   return true;
 }
+
+export interface RawScheduleRow {
+  id: string;
+  week_start_date: string;
+  week_end_date: string;
+  due_date: string;
+  due_amount: number;
+  paid: boolean;
+  payment_id?: string | null;
+  absence_recorded?: boolean;
+  absence_approved?: boolean | null;
+}
+
+export interface RawAllocationRow {
+  payment_id: string;
+  schedule_id: string;
+  amount: number;
+}
+
+export interface WeekScheduleStatus {
+  id: string;
+  weekNumber: number;
+  weekStartDate: string;
+  weekEndDate: string;
+  dueDate: string;
+  duePaise: number;
+  allocatedPaise: number;
+  remainingPaise: number;
+  paid: boolean;
+  absenceRecorded: boolean;
+  absenceApproved: boolean | null;
+}
+
+export interface CustomerScheduleSummary {
+  weeks: WeekScheduleStatus[];
+  totalWeeks: number;
+  paidWeeks: number;
+  unpaidWeeksCount: number;
+  totalDuePaise: number;
+  totalAllocatedPaise: number;
+  totalRemainingPaise: number;
+  nextUnpaidWeek: WeekScheduleStatus | null;
+  isCompleted: boolean;
+}
+
+export interface WeekAllocationPreviewItem {
+  scheduleId: string;
+  weekNumber: number;
+  dueDate: string;
+  currentRemainingPaise: number;
+  applyPaise: number;
+  remainingAfterPaise: number;
+  willCompleteWeek: boolean;
+}
+
+export interface WeekByWeekPreview {
+  items: WeekAllocationPreviewItem[];
+  totalAppliedPaise: number;
+  excessPaise: number;
+  willCompleteLoan: boolean;
+}
+
+/**
+ * Computes exact per-week remaining balances from schedules and non-reversed allocations.
+ * Ensures partially paid weeks show true remaining dues and completed loans cannot accept extra payments.
+ */
+export function computeCustomerScheduleSummary(
+  rawSchedules: readonly RawScheduleRow[],
+  rawAllocations: readonly RawAllocationRow[],
+  reversedPaymentIds: ReadonlySet<string> | readonly string[] = [],
+  direction: 'fifo' | 'lifo' = 'fifo',
+): CustomerScheduleSummary {
+  const reversedSet =
+    reversedPaymentIds instanceof Set ? reversedPaymentIds : new Set(reversedPaymentIds);
+
+  const allocBySchedule = new Map<string, number>();
+  for (const alloc of rawAllocations) {
+    if (reversedSet.has(alloc.payment_id)) continue;
+    const prev = allocBySchedule.get(alloc.schedule_id) ?? 0;
+    allocBySchedule.set(alloc.schedule_id, prev + (Number(alloc.amount) || 0));
+  }
+
+  const orderedAsc = [...rawSchedules].sort(
+    (a, b) =>
+      String(a.due_date).localeCompare(String(b.due_date)) ||
+      String(a.week_start_date).localeCompare(String(b.week_start_date)),
+  );
+
+  const weeks: WeekScheduleStatus[] = orderedAsc.map((s, idx) => {
+    const duePaise = Math.max(0, Number(s.due_amount) || 0);
+    const recordedAlloc = Math.max(0, allocBySchedule.get(s.id) ?? 0);
+    const paid = Boolean(s.paid) || (duePaise > 0 && recordedAlloc >= duePaise);
+    const allocatedPaise = paid ? Math.max(duePaise, recordedAlloc) : Math.min(duePaise, recordedAlloc);
+    const remainingPaise = paid ? 0 : Math.max(0, duePaise - allocatedPaise);
+
+    return {
+      id: s.id,
+      weekNumber: idx + 1,
+      weekStartDate: String(s.week_start_date ?? ''),
+      weekEndDate: String(s.week_end_date ?? ''),
+      dueDate: String(s.due_date ?? ''),
+      duePaise,
+      allocatedPaise,
+      remainingPaise,
+      paid,
+      absenceRecorded: Boolean(s.absence_recorded),
+      absenceApproved:
+        s.absence_approved === null || s.absence_approved === undefined
+          ? null
+          : Boolean(s.absence_approved),
+    };
+  });
+
+  const unpaidOrdered = weeks.filter((w) => !w.paid && w.remainingPaise > 0);
+  if (direction === 'lifo') {
+    unpaidOrdered.reverse();
+  }
+
+  const totalDuePaise = weeks.reduce((sum, w) => sum + w.duePaise, 0);
+  const totalAllocatedPaise = weeks.reduce((sum, w) => sum + Math.min(w.duePaise, w.allocatedPaise), 0);
+  const totalRemainingPaise = weeks.reduce((sum, w) => sum + w.remainingPaise, 0);
+  const paidWeeks = weeks.filter((w) => w.paid).length;
+
+  return {
+    weeks,
+    totalWeeks: weeks.length,
+    paidWeeks,
+    unpaidWeeksCount: unpaidOrdered.length,
+    totalDuePaise,
+    totalAllocatedPaise,
+    totalRemainingPaise,
+    nextUnpaidWeek: unpaidOrdered[0] ?? null,
+    isCompleted: weeks.length > 0 && totalRemainingPaise === 0,
+  };
+}
+
+/**
+ * Simulates week-by-week allocation for a proposed payment amount in paise.
+ */
+export function previewWeekByWeekPayment(
+  summary: CustomerScheduleSummary,
+  amountPaise: number,
+  direction: 'fifo' | 'lifo' = 'fifo',
+): WeekByWeekPreview {
+  if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+    return { items: [], totalAppliedPaise: 0, excessPaise: 0, willCompleteLoan: false };
+  }
+
+  const unpaid = summary.weeks.filter((w) => !w.paid && w.remainingPaise > 0);
+  if (direction === 'lifo') {
+    unpaid.reverse();
+  }
+
+  let remaining = Math.round(amountPaise);
+  const items: WeekAllocationPreviewItem[] = [];
+  let totalAppliedPaise = 0;
+
+  for (const w of unpaid) {
+    if (remaining <= 0) break;
+    const applyPaise = Math.min(remaining, w.remainingPaise);
+    const remainingAfterPaise = Math.max(0, w.remainingPaise - applyPaise);
+    items.push({
+      scheduleId: w.id,
+      weekNumber: w.weekNumber,
+      dueDate: w.dueDate,
+      currentRemainingPaise: w.remainingPaise,
+      applyPaise,
+      remainingAfterPaise,
+      willCompleteWeek: remainingAfterPaise === 0,
+    });
+    remaining -= applyPaise;
+    totalAppliedPaise += applyPaise;
+  }
+
+  const excessPaise = Math.max(0, Math.round(amountPaise) - totalAppliedPaise);
+  const willCompleteLoan =
+    summary.weeks.length > 0 &&
+    summary.totalRemainingPaise > 0 &&
+    totalAppliedPaise === summary.totalRemainingPaise &&
+    excessPaise === 0;
+
+  return {
+    items,
+    totalAppliedPaise,
+    excessPaise,
+    willCompleteLoan,
+  };
+}
