@@ -263,15 +263,12 @@ export class GlassDialogComponent implements AfterViewInit, OnDestroy, OnInit {
 
     document.addEventListener('keydown', handleKeyDown);
     this._keyDownHandler = handleKeyDown;
-
-    // Store reference for cleanup
-    (this as any)._keydownHandler = handleKeyDown;
   }
 
   private releaseFocusTrap(): void {
-    if ((this as any)._keydownHandler) {
-      document.removeEventListener('keydown', (this as any)._keydownHandler);
-      (this as any)._keydownHandler = null;
+    if (this._keyDownHandler) {
+      document.removeEventListener('keydown', this._keyDownHandler);
+      this._keyDownHandler = undefined;
     }
   }
 

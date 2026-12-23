@@ -214,7 +214,9 @@ export type GlassGoldStatCardColor = 'primary' | 'success' | 'warning' | 'danger
         line-height: 1.15;
         letter-spacing: -0.03em;
         font-variant-numeric: tabular-nums lining-nums;
-        font-feature-settings: 'tnum' 1, 'lnum' 1;
+        font-feature-settings:
+          'tnum' 1,
+          'lnum' 1;
         color: var(--text-primary);
         word-break: break-word;
       }

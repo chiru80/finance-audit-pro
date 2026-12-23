@@ -257,8 +257,10 @@ describe('SettingsComponent - WhatsApp', () => {
       const component = createComponent();
       await component.testWhatsAppConnection();
 
-      // Component throws error object, not Error instance, so falls to generic message
-      expect(component.whatsappTestResult()).toBe('Error: Connection test failed');
+      // Unwraps plain error object message cleanly
+      expect(component.whatsappTestResult()).toBe(
+        'Gateway reachable, but WhatsApp session not linked. Scan QR in OpenWA dashboard.',
+      );
     });
 
     it('handles 401 invalid API key error', async () => {
@@ -273,7 +275,7 @@ describe('SettingsComponent - WhatsApp', () => {
       const component = createComponent();
       await component.testWhatsAppConnection();
 
-      expect(component.whatsappTestResult()).toBe('Error: Connection test failed');
+      expect(component.whatsappTestResult()).toBe('Invalid API key. Check your credentials.');
     });
 
     it('handles 404 session not found error', async () => {
@@ -288,7 +290,29 @@ describe('SettingsComponent - WhatsApp', () => {
       const component = createComponent();
       await component.testWhatsAppConnection();
 
-      expect(component.whatsappTestResult()).toBe('Error: Connection test failed');
+      expect(component.whatsappTestResult()).toBe(
+        'Session not found. Check session name in OpenWA.',
+      );
+    });
+
+    it('unwraps FunctionsHttpError Response JSON on connection test failure', async () => {
+      const fnErr = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+        context: new Response(
+          JSON.stringify({ error: 'WhatsApp gateway URL and API key are required.' }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } },
+        ),
+      });
+      const invokeMock = vi.fn().mockResolvedValue({ data: null, error: fnErr });
+      mockSupabaseService.client.functions.invoke = invokeMock;
+
+      setupProfileMock('+919876543210');
+
+      const component = createComponent();
+      await component.testWhatsAppConnection();
+
+      expect(component.whatsappTestResult()).toBe(
+        'Error: WhatsApp gateway URL and API key are required.',
+      );
     });
 
     it('sets loading state during test', async () => {

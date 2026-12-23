@@ -839,7 +839,10 @@
   font-size: clamp(2.1rem, 3.8vw, 3.1rem);
   font-weight: 600;
   font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: 'tnum' 1, 'lnum' 1, 'cv11' 1;
+  font-feature-settings:
+    'tnum' 1,
+    'lnum' 1,
+    'cv11' 1;
   letter-spacing: -0.03em;
   line-height: 1.08;
   overflow-wrap: anywhere;
@@ -1147,7 +1150,9 @@
   font-family: var(--font-sans);
   font-weight: 600;
   font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  font-feature-settings:
+    'tnum' 1,
+    'lnum' 1;
   letter-spacing: -0.025em;
   line-height: 1.1;
   color: var(--text-primary);

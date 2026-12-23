@@ -1,16 +1,16 @@
+import { I18nPipe } from './i18n.pipe';
 import { Component, inject } from '@angular/core';
 import { OfflineStatusService } from '../core/offline-status.service';
 
 @Component({
   selector: 'app-offline-banner',
   standalone: true,
+  imports: [I18nPipe],
   template: `
     @if (status.isOffline()) {
       <div class="offline-banner" role="status" aria-live="polite">
         <span class="offline-banner__dot" aria-hidden="true"></span>
-        <span
-          >You are offline. Changes are saved locally and will sync when connection returns.</span
-        >
+        <span>{{ 'flow.offline' | i18n }}</span>
       </div>
     }
   `,

@@ -95,7 +95,10 @@
                 for="phone"
                 class="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)] mb-1.5"
               >
-                Mobile Number <span class="text-[var(--text-muted)] font-normal normal-case tracking-normal">(Optional)</span>
+                Mobile Number
+                <span class="text-[var(--text-muted)] font-normal normal-case tracking-normal"
+                  >(Optional)</span
+                >
               </label>
               <div class="relative">
                 <input
@@ -124,7 +127,10 @@
                 for="email"
                 class="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)] mb-1.5"
               >
-                Email Address <span class="text-[var(--text-muted)] font-normal normal-case tracking-normal">(Optional)</span>
+                Email Address
+                <span class="text-[var(--text-muted)] font-normal normal-case tracking-normal"
+                  >(Optional)</span
+                >
               </label>
               <input
                 glassInput
@@ -144,7 +150,7 @@
         </div>
       </div>
 
-      <!-- Section 2: Loan Details -->
+      @if(linked()){<p>Loan terms are fixed for this account. Changes apply to its contact information only.</p>}@else{<!-- Section 2: Loan Details -->
       <div>
         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-[var(--glass-border-subtle)]">
           <div
@@ -441,6 +447,6 @@
           {{ isNew ? 'Create Customer' : 'Save Changes' }}
         </glass-button>
       </div>
-    </form>
+    }</form>
   </glass-card>
 </div>

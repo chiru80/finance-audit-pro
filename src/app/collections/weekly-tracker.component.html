@@ -21,7 +21,7 @@
           <option value="">-- Choose Customer --</option>
           @for (c of customers(); track c.id) {
             <option [value]="c.id">
-              {{ c.name }} (Weekly: {{ formatPaise(c.weekly_due_amount) }})
+              {{ c.name }} · {{ c.id.slice(0,8) }} (Weekly: {{ formatPaise(c.weekly_due_amount) }})
             </option>
           }
         </select>
@@ -148,7 +148,9 @@
             {{ formatPaise(scheduleSummary()!.totalAllocatedPaise) }} are paid in full.
           </span>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-xs font-bold border border-[var(--color-success-border)] bg-[var(--glass-surface-base)]">
+        <span
+          class="px-2.5 py-1 rounded-full text-xs font-bold border border-[var(--color-success-border)] bg-[var(--glass-surface-base)]"
+        >
           Completed
         </span>
       </div>
@@ -208,7 +210,8 @@
                   @if (weekStatusById()[schedule.id]; as ws) {
                     @if (!ws.paid && ws.allocatedPaise > 0) {
                       <div class="text-[11px] text-[var(--color-warning-text)]">
-                        Paid {{ formatPaise(ws.allocatedPaise) }} · {{ formatPaise(ws.remainingPaise) }} left
+                        Paid {{ formatPaise(ws.allocatedPaise) }} ·
+                        {{ formatPaise(ws.remainingPaise) }} left
                       </div>
                     }
                   }

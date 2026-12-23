@@ -22,6 +22,10 @@ describe('ReportsComponent - WhatsApp', () => {
     mockSupabaseService = {
       client: {
         from: vi.fn(),
+        rpc: vi.fn().mockResolvedValue({
+          data: [{ week_remaining: 30000, overdue: 12000, overdue_customers: 1 }],
+          error: null,
+        }),
         functions: functionsMock,
       },
       functions: functionsMock, // Top-level functions getter
@@ -39,12 +43,12 @@ describe('ReportsComponent - WhatsApp', () => {
   };
 
   const setupDefaultQueries = () => {
-    // Customers query - no order/limit in component for first query
     const customersChain = {
       select: vi.fn().mockReturnThis(),
-      // No order, no limit - component just does .select()
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn(),
     };
-    customersChain.select.mockResolvedValue({
+    customersChain.range.mockResolvedValue({
       data: [
         {
           id: 'c1',
@@ -67,23 +71,14 @@ describe('ReportsComponent - WhatsApp', () => {
     });
     mockSupabaseService.client.from.mockReturnValueOnce(customersChain);
 
-    // Weekly schedules query
-    const schedulesChain = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      gte: vi.fn().mockReturnThis(),
-      lte: vi.fn().mockReturnThis(),
-      then: vi.fn((resolve) => resolve({ data: [{ due_amount: 50000 }], error: null })),
-    };
-    mockSupabaseService.client.from.mockReturnValueOnce(schedulesChain);
-
     // Payments query
     const paymentsChain = {
       select: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       gte: vi.fn().mockReturnThis(),
       lte: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({
+      eq: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({
         data: [
           {
             id: 'p1',
@@ -98,26 +93,6 @@ describe('ReportsComponent - WhatsApp', () => {
       }),
     };
     mockSupabaseService.client.from.mockReturnValueOnce(paymentsChain);
-
-    // Balances query
-    const balancesChain = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({
-        data: [
-          {
-            id: 'c1',
-            name: 'John Doe',
-            phone: '+919876543210',
-            outstanding_balance: 100000,
-            total_paid: 100000,
-            status: 'active',
-          },
-        ],
-        error: null,
-      }),
-    };
-    mockSupabaseService.client.from.mockReturnValueOnce(balancesChain);
   };
 
   const setupSendMocks = (invokeMock) => {
@@ -321,6 +296,36 @@ describe('ReportsComponent - WhatsApp', () => {
         expect(component.whatsappError()).toBe('Rate limited. Try again shortly.');
       });
 
+      it('unwraps FunctionsHttpError JSON and formats executive WhatsApp statement when OpenWA is not configured', async () => {
+        const fnErr = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+          context: new Response(
+            JSON.stringify({ error: 'WhatsApp gateway URL and API key are required.' }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          ),
+        });
+        const invokeMock = vi.fn().mockResolvedValue({ data: null, error: fnErr });
+        setupSendMocks(invokeMock);
+
+        const component = createComponent();
+        await component.loadReports();
+        component.recipientPhone.set('+916304155525');
+        component.startDate.set('2026-10-31');
+        component.endDate.set('2026-11-30');
+
+        await component.sendToWhatsApp('payments');
+
+        expect(component.whatsappError()).toBeNull();
+        expect(component.whatsappNotice()).toContain('Executive statement formatted for WhatsApp');
+        expect(component.whatsappDirectUrl()).toContain('https://wa.me/916304155525?text=');
+        const draft = component.whatsappDraftText()!;
+        expect(draft).toContain('*FINANCE AUDIT PRO*');
+        expect(draft).toContain('*PAYMENTS AUDIT STATEMENT*');
+        expect(draft).toContain('31 Oct 2026 to 30 Nov 2026');
+        expect(draft).toContain('*EXECUTIVE SUMMARY*');
+        expect(draft).toContain('*John Doe*');
+        expect(draft).not.toContain('2026-11-15');
+      });
+
       it('shows raw error message for unmapped errors', async () => {
         const invokeMock = vi.fn().mockRejectedValue(new Error('Network timeout'));
         setupSendMocks(invokeMock);
@@ -411,6 +416,11 @@ describe('ReportsComponent - WhatsApp', () => {
       await component.loadReports();
 
       expect(component.summary()).not.toBeNull();
+      expect(component.summary()).toMatchObject({
+        thisWeekCollectible: 30000,
+        overdue: 12000,
+        overdueCustomers: 1,
+      });
       expect(component.summary()?.totalCustomers).toBe(2);
       expect(component.summary()?.totalOutstanding).toBe(150000);
     });
@@ -419,7 +429,10 @@ describe('ReportsComponent - WhatsApp', () => {
       const chain = {
         select: vi.fn().mockReturnThis(),
       };
-      chain.select.mockResolvedValue({ data: null, error: { message: 'DB error' } });
+      chain.select.mockReturnValue({
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockResolvedValue({ data: null, error: { message: 'DB error' } }),
+      });
       mockSupabaseService.client.from.mockReturnValue(chain);
 
       const component = createComponent();

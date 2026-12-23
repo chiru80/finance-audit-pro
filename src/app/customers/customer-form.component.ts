@@ -272,7 +272,7 @@ export class CustomerFormComponent implements OnInit {
 
       if (error) throw error;
       if (data) {
-        const customer = data as Customer;
+        const customer = data as Customer;this.linked.set(!!customer.source_account);if(customer.source_account)for(const key of ['enrollment_date','loan_amount','weekly_due_amount','total_weeks','village_id'])this.form.get(key)?.disable();
         // Use customer's weekly_due_amount, or fall back to default from settings/profile
         const weeklyDuePaise = customer.weekly_due_amount ?? this.defaultWeeklyDuePaise;
         this.form.patchValue({
@@ -307,6 +307,7 @@ export class CustomerFormComponent implements OnInit {
     })),
   );
 
+  linked=signal(false);
   get todayISO(): string {
     return new Date().toISOString().split('T')[0];
   }
@@ -356,7 +357,7 @@ export class CustomerFormComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
 
-    const formValues = this.form.value;
+    const formValues = this.form.getRawValue();
     const weeklyDueRupees = Number(formValues.weekly_due_amount);
     const loanRupees = Number(formValues.loan_amount);
     const amountGivenRupees = this.amountGivenRupees();
@@ -374,7 +375,7 @@ export class CustomerFormComponent implements OnInit {
           amount_given: amountGivenRupees,
           total_weeks: Number(formValues.total_weeks) || 12,
           weekly_due_amount: weeklyDueRupees,
-        });
+        },this.linked());
       } else {
         await this._customerService.createCustomer({
           name: formValues.name.trim(),

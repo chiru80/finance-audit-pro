@@ -1,0 +1,45 @@
+<section>
+<div class="line">
+@if(photo()){<img [src]="photo()" alt="Borrower" width="72" height="72" class="rounded-full object-cover"/>}
+<div><h2>{{te()?'రుణ ఖాతాలు':'Loan accounts'}} · {{accounts().length}}</h2><small>{{te()?'కస్టమర్ ఐడీ':'Borrower ID'}} · {{customer().borrower_id}}</small></div>
+</div>
+@for(c of accounts();track c.id){
+<div class="line"><span>{{c.loan_kind}} · {{c.id.slice(0,8)}} {{c.id===customer().id?'✓':''}}</span>
+<small>{{te()?'బకాయి':'Balance'}} {{money(c.outstanding_balance)}} @if(c.source_account){ · {{te()?'వడ్డీ':'Interest'}} {{money(c.interest_paise??0)}} · {{te()?'రుసుము':'Fee'}} {{money(c.fee_paise??0)}}}</small>
+<a routerLink="/ledger" [queryParams]="{customerId:c.id}">{{te()?'చెల్లింపులు':'Repayment history'}}</a></div>
+}
+@if(ready()){
+<details class="py-3"><summary class="cursor-pointer font-semibold">{{te()?'ఫోటో, హామీదారు, పత్రాలు':'Photo, guarantor and documents'}}</summary>
+<div class="fields">
+<label>{{te()?'ఫోటో':'Profile photo'}}<input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="busy()" (change)="upload($event,true)"/></label>
+<label>{{te()?'హామీదారు':'Guarantor'}}<input [(ngModel)]="guarantor" maxlength="120"/></label>
+<label>{{te()?'ఫోన్':'Phone'}}<input type="tel" [(ngModel)]="phone" maxlength="25"/></label>
+<button class="primary" [disabled]="busy()" (click)="save()">{{te()?'భద్రపరచు':'Save guarantor'}}</button>
+</div>
+<div class="fields">
+<label>{{te()?'పత్రం':'Upload document'}}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" [disabled]="busy()" (change)="upload($event)"/></label>
+<label>{{te()?'కెమెరా':'Scan with camera'}}<input type="file" accept="image/*" capture="environment" [disabled]="busy()" (change)="upload($event)"/></label>
+<button [disabled]="busy()" (click)="list()">{{te()?'పత్రాలు చూడండి':'List documents'}}</button>
+</div>
+@if(documents();as docs){@for(doc of docs;track doc.key){<button (click)="open(doc.key)" [disabled]="busy()">{{doc.key.split('/').pop()?.slice(37)}}</button>}@empty{<small>No documents</small>}}
+</details>
+<details class="py-3"><summary class="cursor-pointer font-semibold">{{te()?'కొత్త రుణం, రెన్యూవల్ లేదా టాప్ అప్':'Additional loan, renewal or top-up'}}</summary>
+<p>{{te()?'ప్రతి రుణానికి వేరు ఖాతా ఉంటుంది.':'Each loan has a separate schedule and ledger. Settle this loan before renewal. A top-up requires an outstanding balance.'}}</p>
+<div class="fields" (input)="confirmed=false" (change)="confirmed=false">
+<label>{{te()?'రకం':'Loan type'}}<select [(ngModel)]="kind"><option value="additional">Additional</option><option value="renewal">Renewal</option><option value="topup">Top-up</option></select></label>
+<label>{{te()?'అసలు':'Principal'}} ₹<input type="number" [(ngModel)]="principal" min="0.01" step="0.01"/></label>
+<label>{{te()?'మొత్తం వడ్డీ':'Flat interest'}} ₹<input type="number" [(ngModel)]="interest" min="0" step="0.01"/></label>
+<label>{{te()?'ముందస్తు రుసుము':'Fee withheld'}} ₹<input type="number" [(ngModel)]="fee" min="0" step="0.01"/></label>
+<label>{{te()?'వారాలు':'Weeks'}}<input type="number" min="1" max="52" [(ngModel)]="weeks"/></label>
+<label>{{te()?'మొదటి వాయిదా':'First due date'}}<input type="date" [min]="today" [(ngModel)]="first"/></label>
+<label>{{te()?'విధానం':'Payout'}}<select [(ngModel)]="channel"><option value="cash">Cash</option><option value="bank">Bank</option></select></label>
+</div>
+@if(preview;as p){
+<p>{{te()?'ఇచ్చే మొత్తం':'Net payout'}} {{money(p.principal-p.fee)}} · {{te()?'తిరిగి చెల్లించాల్సిన మొత్తం':'Total repayable'}} {{money(p.principal+p.interest)}}</p>
+<label><input style="display:inline;width:auto;vertical-align:middle" type="checkbox" [(ngModel)]="confirmed"/> {{te()?'రుణ నిబంధనలు మరియు చెల్లింపు నిర్ధారించాను':'I confirm these terms and the payout'}}</label>
+<button class="primary" (click)="create()" [disabled]="busy()||!confirmed">{{te()?'రుణం నమోదు చేయి':'Open loan'}}</button>
+}@else{<small>Enter a principal greater than the fee, a valid date and 1–52 weeks.</small>}
+</details>}
+@if(error()){<p role="alert">{{error()}}</p>}
+@if(message()){<p role="status">{{message()}}</p>}
+</section>

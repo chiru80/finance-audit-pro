@@ -1,0 +1,91 @@
+<header class="line"><div><small>{{day()}} · IST</small><h1>{{te()?'వ్యాపార నిర్వహణ':'Operations'}}</h1></div>
+<button (click)="notice.set('');load()" [disabled]="busy()">{{busy()?'…':te()?'తాజా వివరాలు':'Refresh'}}</button></header>
+<nav>@for(name of (te()?['విశ్లేషణ','నగదు పుస్తకం','వసూలు మార్గం','సహాయకుడు']:['Performance','Cash book','Field visits','Assistant']);track $index){
+<button [class.primary]="tab()===$index" [disabled]="offline()&&$index!==2" (click)="tab.set($index)">{{name}}</button>}</nav>
+@if(error()){<p role="alert">{{error()}}</p>}@if(notice()){<p role="status">{{notice()}}</p>}
+@if(tab()===0){
+<section>
+<div class="line"><h2>{{te()?'అంచనా, వాస్తవ వసూళ్లు':'Expected and actual collections'}}</h2>
+<div>@for(s of spans;track s){<button [class.primary]="span()===s" (click)="span.set(s)">{{te()?['రోజు','వారం','నెల'][$index]:s}}</button>}</div></div>
+<div class="tiles">
+<div><small>{{te()?'షెడ్యూల్ ప్రకారం':'Scheduled through today'}}</small><strong>{{money(range().expected)}}</strong></div>
+<div><small>{{te()?'వసూళ్లు':'Received including advances'}}</small><strong>{{money(range().actual)}}</strong></div>
+<div><small>{{te()?'వాయిదాల వసూలు శాతం':'Scheduled dues recovered'}}</small><strong>{{range().recovery===null?'—':range().recovery+'%'}}</strong></div>
+</div>
+<p class="hint">{{te()?'బంగారం · వాయిదాలు / ఆకుపచ్చ · వసూళ్లు':'Gold · scheduled / Green · received'}}</p>
+@for(b of bars();track b.date){
+<div class="chart"><span>{{b.date}}</span><div><i [style.width.%]="100*b.expected/max()"></i><i [style.width.%]="100*b.actual/max()"></i></div><small>{{money(b.expected)}} / {{money(b.actual)}}</small></div>}
+<div class="tiles">@for(c of range().channels;track c.method){<div><small>{{c.method}}</small><strong>{{money(c.amount)}}</strong></div>}</div>
+</section>
+<section><h2>{{te()?'గడువు దాటిన బకాయిలు':'Overdue by age'}}</h2><div class="tiles">@for(n of aged();track $index){<div><small>{{['1–7','8–30','31–60','61+'][$index]}} {{te()?'రోజులు':'days'}}</small><strong>{{money(n)}}</strong></div>}</div>
+<a routerLink="/dashboard">{{te()?'గ్రామాల పనితీరు':'View village performance'}} →</a></section>
+<section><h2>{{te()?'14 రోజుల్లో చివరి వాయిదా':'Final installments within 14 days'}}</h2>
+@for(w of overview().finishing;track w.id){<div class="line"><a routerLink="/ledger" [queryParams]="{customerId:w.customer_id}">{{names().get(w.customer_id)}}</a>{{w.due_date}} · {{money(w.remaining)}}</div>}@empty{<p>—</p>}</section>
+}
+@if(tab()===1){
+<section><div class="line"><h2>{{te()?'ఆర్థిక సంవత్సరం':'Financial year'}} · {{year()}}–{{year()+1}}</h2><div><button (click)="year.set(year()-1)">←</button><button (click)="year.set(year()+1)">→</button></div></div>
+<p class="hint">{{from()}} – {{to()}}</p>
+<div class="tiles">
+<div><small>{{te()?'ఆదాయం':'Income'}}</small><strong>{{money(book().income)}}</strong></div>
+<div><small>{{te()?'ఖర్చులు':'Expenses'}}</small><strong>{{money(book().expense)}}</strong></div>
+<div><small>{{te()?'లాభం / నష్టం':'Profit / loss'}}</small><strong>{{money(book().profit)}}</strong></div>
+<div><small>{{te()?'నికర పెట్టుబడి':'Net capital'}}</small><strong>{{money(book().capital)}}</strong></div>
+<div><small>{{te()?'వడ్డీ':'Interest'}}</small><strong>{{money(book().interest)}}</strong></div>
+<div><small>{{te()?'రుసుములు':'Fees'}}</small><strong>{{money(book().fees)}}</strong></div>
+<div><small>{{te()?'రుణాల పంపిణీ':'Disbursements'}}</small><strong>{{money(book().disbursed)}}</strong></div>
+<div><small>{{te()?'వసూళ్లు':'Collections'}}</small><strong>{{money(book().received)}}</strong></div>
+</div>
+<p class="hint">{{te()?'లాభం నమోదైన ఆదాయం, వడ్డీ, రుసుములు, ఖర్చుల ఆధారంగా లెక్కించబడుతుంది.':'Profit uses posted income, interest and fees less expenses. Classify interest already received in repayments as included. Enter original loan payouts separately.'}}</p>
+<button (click)="download(false)" [disabled]="busy()">Excel ↓</button><button (click)="download(true)" [disabled]="busy()">PDF ↓</button>
+</section>
+<section><h2>{{te()?'కొత్త నమోదు':'Post an entry'}}</h2>
+<form (ngSubmit)="save()" class="fields">
+<label>{{te()?'తేదీ':'Date'}}<input type="date" name="date" [(ngModel)]="date" [max]="day()" required/></label>
+<label>{{te()?'రకం':'Category'}}<select name="kind" [(ngModel)]="kind" (ngModelChange)="channel='cash'">@for(k of kinds;track k){<option [value]="k">{{te()?['ఆదాయం','ఖర్చు','పెట్టుబడి','ఉపసంహరణ','వడ్డీ','రుసుము','రుణ పంపిణీ','నగదు లెక్క'][$index]:k==='count'?'Closing cash count':k}}</option>}</select></label>
+<label>{{te()?'మొత్తం':'Amount'}} ₹<input name="amount" type="number" min="0" step=".01" [(ngModel)]="amount" required/></label>
+<label>{{te()?'విధానం':'Channel'}}<select name="channel" [(ngModel)]="channel" [disabled]="kind==='count'"><option value="cash">Cash</option><option value="bank">Bank</option>@if(kind==='interest'||kind==='fee'){<option value="included">Included in collections</option>}</select></label>
+<label>{{te()?'వివరణ':'Description'}}<input name="memo" [(ngModel)]="memo" maxlength="300" required/></label>
+<button class="primary" [disabled]="busy()||!memo.trim()||amount===null">{{te()?'నమోదు చేయండి':'Post entry'}}</button>
+</form>
+<h2>{{te()?'నగదు సరిచూడండి':'Cash reconciliation'}} · {{date()}}</h2>
+@if(rec().previous;as prev){<p>{{prev.posted_on}} · {{money(prev.amount)}}</p>}@else{<label>{{te()?'ప్రారంభ నగదు':'Opening cash'}} ₹<input type="number" min="0" step=".01" [(ngModel)]="opening"/></label>}
+<div class="tiles"><div><small>Expected</small><strong>{{money(rec().expected)}}</strong></div><div><small>Counted</small><strong>{{rec().counted?money(rec().counted!.amount):'—'}}</strong></div><div><small>Variance</small><strong>{{rec().counted?money(rec().variance):'—'}}</strong></div></div>
+<p class="hint">{{te()?'ముగింపు లెక్క నమోదు చేయండి':'Post a closing cash count to record the physical total. The latest count for each day applies.'}}</p>
+</section>
+<section><h2>{{te()?'నమోదులు':'Year entries'}}</h2>@for(r of book().rows;track r.id){<div class="line"><small>{{r.posted_on}} · {{r.kind}} · {{r.channel}}</small><span>{{r.memo}}</span><b>{{money(r.amount)}}</b></div>}@empty{<p>—</p>}</section>
+}
+@if(tab()===2){
+<section><h2>{{te()?'నేటి మార్గం':'Today’s route'}} · {{planned().length}}</h2>
+@for(r of planned();track r.id){<div class="line"><span>{{$index+1}}. {{r.name}} · {{r.village}} · {{money(r.due)}}</span>
+<div><button aria-label="Move up" (click)="move(r.id,-1)">↑</button><button aria-label="Move down" (click)="move(r.id,1)">↓</button><button aria-label="Remove" (click)="move(r.id,0)">×</button></div>
+<a routerLink="/collections" [queryParams]="{customerId:r.id}">{{te()?'వసూలు':'Collect'}}</a>
+@if(r.address||r.village!=='—'){<a [href]="maps(r.address,r.village)" target="_blank" rel="noopener noreferrer">Maps ↗</a>}</div>}
+@empty{<p>{{te()?'దిగువ నుండి ఖాతాలను చేర్చండి':'Add stops from the accounts below. Reorder them with the arrows.'}}</p>}
+</section>
+<section><h2>{{te()?'గ్రామం వారీగా':'Due by village'}}</h2>
+@for(r of routes();track r.id){<div class="line"><span>{{r.village}} · {{r.name}}</span><b>{{money(r.due)}}</b><button (click)="move(r.id,0)">{{stops().includes(r.id)?'−':'+'}}</button></div>}</section>
+@if(android){<section><h2>{{te()?'బయోమెట్రిక్ లాక్':'Biometric app lock'}}</h2><button (click)="lock(true)">Enable</button><button (click)="lock(false)">Disable</button>
+<h2>{{te()?'నోటిఫికేషన్లు':'Android notifications'}}</h2>
+<button (click)="push(true)" [disabled]="busy()||offline()">Register device</button>
+<button (click)="push(false)" [disabled]="busy()||offline()">Unregister</button></section>}
+}
+@if(tab()===3){
+<section><h2>{{te()?'నేటి సారాంశం':'Daily briefing'}}</h2>
+<div class="tiles"><div><small>{{te()?'నేటి వసూళ్లు':'Collected today'}}</small><strong>{{money(overview().paid)}}</strong></div>
+<div><small>{{te()?'గడువు దాటిన బకాయి':'Overdue'}}</small><strong>{{money(overview().due)}}</strong></div>
+<div><small>{{te()?'ఏడు రోజుల అంచనా':'7-day forecast'}}</small><strong>{{money(overview().forecast)}}</strong></div>
+<div><small>{{te()?'రాబోయే వాయిదాలు':'Due next 7 days'}}</small><strong>{{money(overview().upcoming)}}</strong></div></div>
+<p class="hint">{{te()?'గత 28 రోజుల వారపు సగటు':'Forecast uses the previous 28 calendar days divided by four, including days without collections.'}}</p>
+</section>
+<section><h2>{{te()?'ఖాతాల గురించి అడగండి':'Ask about the ledger'}}</h2>
+<p>{{te()?'నగదు నమోదు కోసం “వసూలు రమేష్ 500” అని చెప్పండి.':'For a cash draft, say “Collect Ramesh 500”. Verify the account and amount in Collections before posting.'}}</p>
+<form class="line" (ngSubmit)="ask(query)"><input name="query" [ngModel]="query" (ngModelChange)="query=$event;draft.set(null)" aria-label="Question or payment draft" required/><button class="primary">{{te()?'అడగండి':'Ask'}}</button>
+<button type="button" (click)="voice()" [disabled]="listening()">{{listening()?'…':te()?'మాట్లాడండి':'Speak'}}</button></form>
+<p class="hint">{{te()?'స్వర గుర్తింపు పరికర సేవను ఉపయోగించవచ్చు.':'Speech recognition may use your device’s online speech service. Ledger queries run locally.'}}</p>
+@for(q of (te()?['ఈ వారం వసూలు','ఈ నెల వసూలు','3 వారాలు చెల్లించని ఖాతాలు','బకాయి']:['Collected this week','Collected this month','Missed 3 weeks','Overdue']);track q){<button (click)="ask(q)">{{q}}</button>}
+@if(answer()){<p class="answer" role="status">{{answer()}}</p><button (click)="speak()">{{te()?'వినండి':'Read aloud'}}</button>}
+@if(draft();as d){<a routerLink="/collections" [queryParams]="{customerId:d.id,draftPaise:d.amount}">{{te()?'సరిచూడండి':'Review cash draft'}} →</a>}
+</section>
+<section><h2>{{te()?'తనిఖీ చేయాల్సిన చెల్లింపులు':'Possible repeat payments'}}</h2><p class="hint">Same account, date, amount and method. Review before taking action.</p>
+@for(p of overview().anomalies;track p.id){<div class="line"><a routerLink="/ledger" [queryParams]="{customerId:p.customer_id}">{{names().get(p.customer_id)}}</a>{{p.payment_date}} · {{money(p.amount)}}</div>}@empty{<p>—</p>}</section>
+}

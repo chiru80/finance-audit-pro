@@ -11,7 +11,7 @@ import { GlassCardComponent } from '../design-system/components/glass-card.compo
   template: `
     <div class="space-y-6">
       <glass-card variant="elevated" customClass="p-5">
-        <h2 class="text-lg font-bold text-[var(--text-primary)] mb-4">Audit Log</h2>
+        <h1 class="text-lg font-bold text-[var(--text-primary)] mb-4">Audit Log</h1>
         @if (loading()) {
           <p>Loading...</p>
         } @else if (entries().length === 0) {
@@ -47,7 +47,15 @@ import { GlassCardComponent } from '../design-system/components/glass-card.compo
 export class AuditLogComponent implements OnInit {
   private readonly _supabase = inject(SupabaseService);
   loading = signal(true);
-  entries = signal<any[]>([]);
+  entries = signal<
+    {
+      id: string;
+      created_at: string;
+      action: string;
+      table_name: string;
+      record_id: string | null;
+    }[]
+  >([]);
 
   async ngOnInit() {
     const { data, error } = await this._supabase.client

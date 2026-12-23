@@ -7,10 +7,11 @@
       "installMode": "prefetch",
       "resources": {
         "files": [
-          "/favicon.ico",
+          "/icons/icon-72x72.png",
           "/index.csr.html",
           "/index.html",
           "/manifest.webmanifest",
+          "/**/*.woff2",
           "/*.css",
           "/*.js"
         ]
@@ -24,20 +25,6 @@
         "files": [
           "/**/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2)"
         ]
-      }
-    }
-  ],
-  "dataGroups": [
-    {
-      "name": "supabase-api",
-      "urls": [
-        "https://*.supabase.co/rest/v1/**"
-      ],
-      "cacheConfig": {
-        "strategy": "freshness",
-        "maxSize": 100,
-        "maxAge": "1h",
-        "timeout": "10s"
       }
     }
   ]

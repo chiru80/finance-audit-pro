@@ -49,6 +49,7 @@ export class AuthService {
     // Subscribe to auth state changes safely
     try {
       this._supabaseService.client.auth.onAuthStateChange((event, newSession) => {
+        if (!newSession) sessionStorage.removeItem('verified-owner');
         this._session.set(newSession);
         this._user.set(newSession?.user ?? null);
         this._loading.set(false);
@@ -64,38 +65,52 @@ export class AuthService {
   }
 
   /**
-   * Ensure a profile exists for the given user
-   * This handles OAuth signups and cases where profile was deleted
-   * Uses upsert to prevent race conditions on concurrent SIGNED_IN events
+   * Ensure a profile exists for the given user.
+   *
+   * Profiles are provisioned by the `on_auth_user_created` database trigger, and the
+   * `profiles` table only grants SELECT/UPDATE policies to the owner (no INSERT), so an
+   * upsert from the browser is always rejected by RLS. Read first and only fall back to an
+   * insert when the row is genuinely missing, so a normal sign-in stays error-free.
    */
   private async ensureProfileExists(user: User) {
     try {
+      const { data: existing, error: readError } = await this._supabaseService.client
+        .from('profiles')
+        .select('id')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (readError) {
+        console.warn('Could not verify profile:', readError.message);
+        return;
+      }
+      if (existing) return;
+
       const fullName =
         ((user.user_metadata as Record<string, unknown>)['full_name'] as string) ||
         ((user.user_metadata as Record<string, unknown>)['name'] as string) ||
         '';
 
-      // Ignore duplicate IDs so SIGNED_IN events never reset saved profile preferences.
-      const { error } = await this._supabaseService.client.from('profiles').upsert(
-        {
-          id: user.id,
-          email: user.email,
-          full_name: fullName || null,
-          language: 'en',
-          theme_mode: 'light',
-          weekly_due_day: 1,
-          weekly_due_amount: 50000,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id', ignoreDuplicates: true },
-      );
+      const { error } = await this._supabaseService.client.from('profiles').insert({
+        id: user.id,
+        email: user.email,
+        full_name: fullName || null,
+        language: 'en',
+        theme_mode: 'light',
+        weekly_due_day: 1,
+        weekly_due_amount: 50000,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
 
       if (error) {
-        console.error('Failed to ensure profile exists:', error);
+        console.warn(
+          'Profile is missing and could not be created from the browser:',
+          error.message,
+        );
       }
     } catch (e) {
-      console.error('Failed to ensure profile exists:', e);
+      console.warn('Could not verify profile:', e);
     }
   }
 
@@ -198,6 +213,7 @@ export class AuthService {
   }
 
   async signOut() {
+    sessionStorage.removeItem('verified-owner');
     const { error } = await this._supabaseService.signOut();
 
     if (error) {

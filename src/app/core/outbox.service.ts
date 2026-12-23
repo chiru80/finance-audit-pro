@@ -1,3 +1,4 @@
+import { localDate, paymentRequest } from '../utils/payment-request';
 import { Injectable, inject, signal } from '@angular/core';
 import { CollectionService } from '../collection.service';
 import { extractErrorMessage } from '../utils/error.utils';
@@ -12,6 +13,8 @@ export interface PendingPayment {
   method: 'cash' | 'online' | 'cheque' | 'other';
   reference: string | null;
   notes: string | null;
+  requestKey?: string;
+  collectionDate?: string;
   createdAt: number;
   attempts: number;
   lastError: string | null;
@@ -28,7 +31,7 @@ export class OutboxService {
   readonly syncing = signal(false);
 
   constructor() {
-    this.refresh();
+    void this.refresh().then(() => this.syncAll());
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.syncAll());
     }
@@ -43,6 +46,7 @@ export class OutboxService {
     item: Omit<PendingPayment, 'id' | 'createdAt' | 'attempts' | 'lastError' | 'status'>,
   ): Promise<void> {
     const row: PendingPayment = {
+      ...paymentRequest(),
       ...item,
       createdAt: Date.now(),
       attempts: 0,
@@ -65,10 +69,17 @@ export class OutboxService {
     let synced = 0;
     let failed = 0;
     try {
+      await this.refresh();
       const rows = [...this.pending()];
       for (const row of rows) {
         if (!row.id) continue;
-        await this.db.put('outbox', { ...row, status: 'syncing' });
+        // Legacy queued rows must derive the same key in every tab.
+        const request = {
+          requestKey:
+            row.requestKey ?? 'legacy:' + row.customerId + ':' + row.createdAt + ':' + row.id,
+          collectionDate: row.collectionDate ?? localDate(new Date(row.createdAt)),
+        };
+        await this.db.put('outbox', { ...row, ...request, status: 'syncing' });
         await this.refresh();
         try {
           const res = await this.collectionService.recordWeeklyPayment(
@@ -77,6 +88,7 @@ export class OutboxService {
             row.method,
             row.reference || '',
             row.notes || '',
+            request,
           );
           if (!res.success) {
             throw new Error(res.error || 'Payment recording failed');
@@ -87,6 +99,7 @@ export class OutboxService {
           const msg = extractErrorMessage(err, 'Sync failed');
           await this.db.put('outbox', {
             ...row,
+            ...request,
             attempts: row.attempts + 1,
             lastError: msg,
             status: 'failed',

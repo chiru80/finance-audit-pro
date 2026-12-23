@@ -1,3 +1,4 @@
+import { MessagePreferencesComponent } from './message-preferences.component';
 import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -12,7 +13,7 @@ import { GlassInputDirective } from '../design-system/components/glass-input.dir
 import type { GlassDropdownItem } from '../design-system/components/glass-dropdown.component';
 import { GlassDropdownComponent } from '../design-system/components/glass-dropdown.component';
 import { formatPaiseToINR } from '../utils/currency.utils';
-import { extractErrorMessage } from '../utils/error.utils';
+import { extractEdgeFunctionError, extractErrorMessage } from '../utils/error.utils';
 import { I18nPipe } from '../shared/i18n.pipe';
 
 interface WhatsAppConfig {
@@ -25,6 +26,7 @@ interface WhatsAppConfig {
   selector: 'app-settings',
   standalone: true,
   imports: [
+    MessagePreferencesComponent,
     CommonModule,
     FormsModule,
     GlassCardComponent,
@@ -150,11 +152,17 @@ export class SettingsComponent implements OnInit {
       const deductionPer1000 =
         deductionPer1000Raw !== undefined ? parseInt(deductionPer1000Raw, 10) : 0;
 
+      // Legacy databases store 'forward' (written by migration 202611110002) while the
+      // allocation engine treats anything except 'lifo' as FIFO. Normalise it so the
+      // dropdown can show the policy that is actually in force.
+      const allocationDirection =
+        settingsMap.get('payment_allocation_direction') === 'lifo' ? 'lifo' : 'fifo';
+
       this.settings.set({
         weekly_payments_start: settingsMap.get('weekly_payments_start') !== 'false',
         absence_requires_approval: settingsMap.get('absence_requires_approval') !== 'false',
         allow_partial_payments: settingsMap.get('allow_partial_payments') !== 'false',
-        payment_allocation_direction: settingsMap.get('payment_allocation_direction') || 'fifo',
+        payment_allocation_direction: allocationDirection,
         default_weekly_due_day: dueDay,
         weekly_due_amount: dueAmount,
         loan_deduction_mode: deductionModeFromSettings,
@@ -261,8 +269,8 @@ export class SettingsComponent implements OnInit {
         'Connection successful! Message ID: ' + (data?.messageId || 'unknown'),
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Connection test failed';
-      if (msg.includes('409') || msg.includes('session not ready')) {
+      const msg = await extractEdgeFunctionError(err, 'Connection test failed');
+      if (msg.includes('409') || msg.includes('session not ready') || msg.includes('unlinked')) {
         this.whatsappTestResult.set(
           'Gateway reachable, but WhatsApp session not linked. Scan QR in OpenWA dashboard.',
         );

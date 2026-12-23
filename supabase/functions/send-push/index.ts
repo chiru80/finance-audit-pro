@@ -1,43 +1,59 @@
-// Skeleton for sending Web Push notifications (Phase E).
-// Requires: web-push (npm) and VAPID keys set as Supabase secrets:
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:you@example.com)
-//
-// Deploy: supabase functions deploy send-push
-// Invoke: supabase functions invoke send-push --body '{ "title": "...", "body": "..." }'
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { JWT } from 'npm:google-auth-library@9.15.1';
+import webpush from 'npm:web-push@3.6.7';
 
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+const headers = {
+  'Access-Control-Allow-Origin':'*',
+  'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type',
 };
+const reply=(status:number,body:unknown)=>Response.json(body,{status,headers});
 
-serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
-
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
-    const supabase = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return new Response(JSON.stringify({ error: 'Invalid session' }), { status: 401, headers: corsHeaders });
-
-    const { title, body } = await req.json();
-    const { data: subs } = await supabase
-      .from('push_subscriptions')
-      .select('endpoint, p256dh, auth')
-      .eq('profile_id', user.id);
-
-    // NOTE: Actual sending requires a Web Push library (e.g. web-push) and VAPID signing.
-    // This skeleton returns the subscription count so the client can confirm readiness.
-    return new Response(
-      JSON.stringify({ ok: true, subscriptions: subs?.length || 0, title, body }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-    );
-  } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders });
-  }
+Deno.serve(async req=>{
+  if(req.method==='OPTIONS')return new Response('ok',{headers});
+  if(req.method!=='POST')return reply(405,{error:'POST required'});
+  try{
+    const Authorization=req.headers.get('Authorization');
+    if(!Authorization)return reply(401,{error:'Login required'});
+    const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization}}});
+    const {data:{user}}=await db.auth.getUser();
+    if(!user)return reply(401,{error:'Login required'});
+    const owner=await db.rpc('is_app_owner');
+    if(owner.error||owner.data!==true)return reply(403,{error:'Owner only'});
+    const {title,body}=await req.json().catch(()=>({}));
+    if(typeof title!=='string'||!title.trim()||title.length>80||typeof body!=='string'||body.length>240)
+      return reply(400,{error:'Invalid notification'});
+    const [android,browser]=await Promise.all([
+      db.from('android_push_tokens').select('token').eq('profile_id',user.id),
+      db.from('push_subscriptions').select('endpoint,p256dh,auth').eq('profile_id',user.id)
+    ]);
+    if(android.error||browser.error)throw Error('Registration lookup failed');
+    const credentials=Deno.env.get('FCM_SERVICE_ACCOUNT_JSON');
+    const publicKey=Deno.env.get('VAPID_PUBLIC_KEY'),privateKey=Deno.env.get('VAPID_PRIVATE_KEY'),subject=Deno.env.get('VAPID_SUBJECT');
+    const notification={title,body};
+    let skipped=0;
+    const jobs:Promise<unknown>[]=[];
+    if(credentials&&android.data.length){
+      const account=JSON.parse(credentials);
+      const jwt=new JWT({email:account.client_email,key:account.private_key,scopes:['https://www.googleapis.com/auth/firebase.messaging']});
+      const bearer=jwt.getAccessToken();
+      for(const {token} of android.data)jobs.push((async()=>{
+        const response=await fetch('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(account.project_id)+'/messages:send',{
+          method:'POST',headers:{Authorization:'Bearer '+(await bearer).token,'Content-Type':'application/json'},
+          body:JSON.stringify({message:{token,notification}})
+        });
+        await response.body?.cancel();
+        if(!response.ok)throw Error('FCM failed');
+      })());
+    }else skipped+=android.data.length;
+    for(const {endpoint,p256dh,auth} of browser.data){
+      const url=new URL(endpoint);
+      if(!publicKey||!privateKey||!subject||!['https://fcm.googleapis.com','https://updates.push.services.mozilla.com','https://web.push.apple.com'].includes(url.origin)){
+        skipped++;continue;
+      }
+      jobs.push(webpush.sendNotification({endpoint,keys:{p256dh,auth}},JSON.stringify({notification}),{vapidDetails:{publicKey,privateKey,subject},TTL:3600}));
+    }
+    const results=await Promise.allSettled(jobs);
+    const sent=results.filter(r=>r.status==='fulfilled').length;
+    return reply(200,{ok:sent>0&&sent===results.length&&!skipped,sent,failed:results.length-sent,skipped});
+  }catch{return reply(500,{error:'Unable to process notifications'});}
 });

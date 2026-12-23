@@ -1,3 +1,4 @@
+import { I18nPipe } from '../shared/i18n.pipe';
 import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -24,6 +25,7 @@ interface OnlinePayment {
   selector: 'app-online-payments',
   standalone: true,
   imports: [
+    I18nPipe,
     CommonModule,
     FormsModule,
     GlassCardComponent,
@@ -33,24 +35,35 @@ interface OnlinePayment {
   template: `
     <div class="space-y-6">
       <glass-card variant="elevated" customClass="p-5">
-        <h2 class="text-lg font-bold text-[var(--text-primary)] mb-4">Record Online Payment</h2>
+        <h1 class="text-lg font-bold text-[var(--text-primary)] mb-4">
+          {{ 'flow.online' | i18n }}
+        </h1>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
-              >Customer</label
+            <label
+              for="online-payment-customer"
+              class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
+              >{{ 'dashboard.customer' | i18n }}</label
             >
-            <select glassInput [(ngModel)]="form.customer_id">
-              <option value="">Select customer...</option>
+            <select id="online-payment-customer" glassInput [(ngModel)]="form.customer_id">
+              <option value="">{{ 'flow.select' | i18n }}</option>
               @for (c of customers(); track c.id) {
-                <option [value]="c.id">{{ c.name }}@if (c.phone) { ({{ c.phone }}) }</option>
+                <option [value]="c.id">
+                  {{ c.name }} · {{ c.id.slice(0,8) }}
+                  @if (c.phone) {
+                    ({{ c.phone }})
+                  }
+                </option>
               }
             </select>
           </div>
           <div>
-            <label class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
-              >Gateway</label
+            <label
+              for="online-payment-gateway"
+              class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
+              >{{ 'flow.gateway' | i18n }}</label
             >
-            <select glassInput [(ngModel)]="form.gateway">
+            <select id="online-payment-gateway" glassInput [(ngModel)]="form.gateway">
               <option value="razorpay">Razorpay</option>
               <option value="paytm">Paytm</option>
               <option value="cashfree">Cashfree</option>
@@ -58,16 +71,31 @@ interface OnlinePayment {
             </select>
           </div>
           <div>
-            <label class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
-              >Transaction ID</label
+            <label
+              for="online-payment-transaction"
+              class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
+              >{{ 'flow.transaction' | i18n }}</label
             >
-            <input glassInput [(ngModel)]="form.transaction_id" placeholder="e.g. pay_N8x..." />
+            <input
+              id="online-payment-transaction"
+              glassInput
+              [(ngModel)]="form.transaction_id"
+              placeholder="e.g. pay_N8x..."
+            />
           </div>
           <div>
-            <label class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
-              >Amount (INR)</label
+            <label
+              for="online-payment-amount"
+              class="text-xs font-bold uppercase text-[var(--text-secondary)] mb-1 block"
+              >{{ 'flow.amt' | i18n }}</label
             >
-            <input glassInput type="number" min="1" [(ngModel)]="form.amount_rupees" />
+            <input
+              id="online-payment-amount"
+              glassInput
+              type="number"
+              min="1"
+              [(ngModel)]="form.amount_rupees"
+            />
           </div>
         </div>
         <glass-button
@@ -77,7 +105,7 @@ interface OnlinePayment {
           [loading]="submitting()"
           [disabled]="submitting()"
           (onClick)="create()"
-          >Record</glass-button
+          >{{ 'flow.record' | i18n }}</glass-button
         >
         @if (error()) {
           <p class="text-sm text-[var(--color-danger-text)] mt-2">{{ error() }}</p>
@@ -88,21 +116,23 @@ interface OnlinePayment {
       </glass-card>
 
       <glass-card variant="elevated" customClass="p-5">
-        <h2 class="text-lg font-bold text-[var(--text-primary)] mb-4">Online Payments</h2>
+        <h2 class="text-lg font-bold text-[var(--text-primary)] mb-4">
+          {{ 'nav.onlinePayments' | i18n }}
+        </h2>
         @if (loading()) {
           <p>Loading...</p>
         } @else if (payments().length === 0) {
-          <p class="text-[var(--text-muted)]">No online payments recorded.</p>
+          <p class="text-[var(--text-muted)]">{{ 'flow.emptyOnline' | i18n }}</p>
         } @else {
           <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
               <thead>
                 <tr class="text-left text-xs uppercase text-[var(--text-secondary)]">
-                  <th class="py-2 px-3">Customer</th>
-                  <th class="py-2 px-3">Gateway</th>
-                  <th class="py-2 px-3">Transaction</th>
-                  <th class="py-2 px-3">Amount</th>
-                  <th class="py-2 px-3">Status</th>
+                  <th class="py-2 px-3">{{ 'dashboard.customer' | i18n }}</th>
+                  <th class="py-2 px-3">{{ 'flow.gateway' | i18n }}</th>
+                  <th class="py-2 px-3">{{ 'flow.tx' | i18n }}</th>
+                  <th class="py-2 px-3">{{ 'dashboard.amount' | i18n }}</th>
+                  <th class="py-2 px-3">{{ 'dashboard.status_label' | i18n }}</th>
                   <th class="py-2 px-3">Actions</th>
                 </tr>
               </thead>
@@ -118,19 +148,19 @@ interface OnlinePayment {
                       @if (p.status === 'pending') {
                         <button
                           type="button"
-                          [disabled]="updatingId() === p.id"
-                          class="text-xs px-2.5 py-1 rounded bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)] font-semibold mr-1.5 disabled:opacity-50 cursor-pointer"
+                          [disabled]="!!updatingId()"
+                          class="min-h-11 text-xs px-2.5 py-1 rounded bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)] font-semibold mr-1.5 disabled:opacity-50 cursor-pointer"
                           (click)="reconcile(p.id, 'completed')"
                         >
-                          Mark paid
+                          {{ 'flow.paid' | i18n }}
                         </button>
                         <button
                           type="button"
-                          [disabled]="updatingId() === p.id"
-                          class="text-xs px-2.5 py-1 rounded bg-[var(--color-danger-tint)] text-[var(--color-danger-text)] border border-[var(--color-danger-border)] font-semibold disabled:opacity-50 cursor-pointer"
+                          [disabled]="!!updatingId()"
+                          class="min-h-11 text-xs px-2.5 py-1 rounded bg-[var(--color-danger-tint)] text-[var(--color-danger-text)] border border-[var(--color-danger-border)] font-semibold disabled:opacity-50 cursor-pointer"
                           (click)="reconcile(p.id, 'failed')"
                         >
-                          Mark failed
+                          {{ 'flow.fail' | i18n }}
                         </button>
                       }
                     </td>
@@ -176,7 +206,10 @@ export class OnlinePaymentsComponent implements OnInit {
     if (payRes.error) this.error.set(extractErrorMessage(payRes.error, 'Failed to load payments'));
     else
       this.payments.set(
-        (payRes.data || []).map((r: any) => ({ ...r, customer_name: r.customers?.name })),
+        (payRes.data || []).map((r: OnlinePayment & { customers?: { name: string } }) => ({
+          ...r,
+          customer_name: r.customers?.name,
+        })),
       );
 
     if (!custRes.error && custRes.data) {
@@ -186,9 +219,16 @@ export class OnlinePaymentsComponent implements OnInit {
   }
 
   async create() {
+    if (this.submitting()) return;
     this.error.set(null);
     this.success.set(null);
-    if (!this.form.customer_id || !this.form.transaction_id.trim() || Number(this.form.amount_rupees) <= 0) {
+    if (
+      !Number.isSafeInteger(Math.round(this.form.amount_rupees * 100)) ||
+      Math.round(this.form.amount_rupees * 100) < 1 ||
+      !this.form.customer_id ||
+      !this.form.transaction_id.trim() ||
+      Number(this.form.amount_rupees) <= 0
+    ) {
       this.error.set('Customer, transaction ID, and a positive amount are required');
       return;
     }
@@ -215,6 +255,7 @@ export class OnlinePaymentsComponent implements OnInit {
   }
 
   async reconcile(id: string, status: string) {
+    if (this.updatingId()) return;
     this.error.set(null);
     this.updatingId.set(id);
     try {
@@ -224,34 +265,12 @@ export class OnlinePaymentsComponent implements OnInit {
       });
 
       const res = Array.isArray(data) ? data[0] : data;
-      const needsFallback =
-        error?.code === '42804' ||
-        error?.code === 'PGRST202' ||
-        error?.message?.includes('does not match function result type') ||
-        res?.error_message === 'Online payment record not found';
-
-      if (needsFallback) {
-        const { error: directErr } = await this._supabase.client
-          .from('online_payments')
-          .update({
-            status,
-            paid_at: status === 'completed' ? new Date().toISOString() : null,
-          })
-          .eq('id', id);
-        if (directErr) {
-          this.error.set(extractErrorMessage(directErr, 'Failed to update status'));
-          return;
-        }
-        await this.load();
-        return;
-      }
-
       if (error) {
         this.error.set(extractErrorMessage(error, 'Failed to update status'));
         return;
       }
-      if (res && res.success === false) {
-        this.error.set(res.error_message || 'Failed to update status');
+      if (!res?.success) {
+        this.error.set(res?.error_message || 'Failed to update status');
         return;
       }
       await this.load();

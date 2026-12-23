@@ -35,7 +35,12 @@
           </svg>
           Edit Profile
         </glass-button>
-        <glass-button variant="filled" size="md" [disabled]="isCompleted()" (onClick)="recordPayment()">
+        <glass-button
+          variant="filled"
+          size="md"
+          [disabled]="isCompleted()"
+          (onClick)="recordPayment()"
+        >
           <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -50,6 +55,7 @@
     }
   </div>
 
+  @if(customer();as c){@if(c.borrower_id){<app-borrower [customer]="c"/>}}
   @if (customer() && isCompleted()) {
     <div
       role="status"
@@ -60,7 +66,9 @@
           Account Closure · Loan Completed
         </strong>
         <p class="text-xs text-[var(--text-primary)] mt-1">
-          All {{ schedules().length || summary().total_weeks }} weekly installment(s) are completed ({{ formatCurrency(summary().total_paid) }} collected, ₹0.00 remaining). Further collections are locked.
+          All {{ schedules().length || summary().total_weeks }} weekly installment(s) are completed
+          ({{ formatCurrency(summary().total_paid) }} collected, ₹0.00 remaining). Further
+          collections are locked.
         </p>
       </div>
       <glass-badge status="paid">Completed</glass-badge>
@@ -75,7 +83,8 @@
       <div>
         <strong class="block text-xs uppercase tracking-[0.1em]">Unallocated Excess Entry</strong>
         <p class="text-xs text-[var(--text-primary)] mt-1">
-          {{ formatCurrency(excessLedgerPaise()) }} in extra ledger payments exceed scheduled dues. Review or reverse the extra entry under the Payment Ledger tab.
+          {{ formatCurrency(excessLedgerPaise()) }} in extra ledger payments exceed scheduled dues.
+          Review or reverse the extra entry under the Payment Ledger tab.
         </p>
       </div>
       <button

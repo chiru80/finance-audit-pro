@@ -146,7 +146,12 @@ export class CustomerService {
     return customer as Customer;
   }
 
-  async updateCustomer(id: string, values: CustomerFormValues) {
+  async updateCustomer(id: string, values: CustomerFormValues,linked=false) {
+ if(linked){
+ const {error}=await this._supabaseService.client.from('customers').update({name:values.name.trim(),phone:values.phone?.trim()||null,email:values.email?.trim()||null}).eq('id',id);
+ if(error)throw error;
+ await this.loadCustomers();return;
+ }
     this.error.set(null);
 
     const paiseAmount = Math.round(Number(values.weekly_due_amount) * 100);
@@ -218,10 +223,7 @@ export class CustomerService {
 
   async deleteCustomer(id: string) {
     this.error.set(null);
-    const { error } = await this._supabaseService.client
-      .from('customers')
-      .delete()
-      .eq('id', id);
+    const { error } = await this._supabaseService.client.from('customers').delete().eq('id', id);
     if (error) throw error;
     this.customers.update((list) => list.filter((c) => c.id !== id));
     await this.loadCustomers();

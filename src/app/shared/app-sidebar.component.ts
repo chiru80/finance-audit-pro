@@ -348,6 +348,7 @@ export class AppSidebarComponent {
 
   mainNavItems: NavItem[] = [
     { labelKey: 'nav.dashboard', icon: 'dashboard', routerLink: '/dashboard' },
+    {labelKey:'nav.operations',icon:'reports',routerLink:'/operations'},
     { labelKey: 'nav.customers', icon: 'customers', routerLink: '/customers' },
     { labelKey: 'nav.villages', icon: 'villages', routerLink: '/villages' },
     { labelKey: 'nav.collections', icon: 'collections', routerLink: '/collections' },

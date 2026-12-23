@@ -307,7 +307,11 @@ describe('Website Button & Workflow Audit', () => {
       if (url.pathname.startsWith('/rest/v1/rpc/')) {
         const rpcName = url.pathname.replace('/rest/v1/rpc/', '');
         if (rpcName === 'is_app_owner') {
-          return req.reply({ statusCode: 200, body: 'true', headers: { 'content-type': 'application/json' } });
+          return req.reply({
+            statusCode: 200,
+            body: 'true',
+            headers: { 'content-type': 'application/json' },
+          });
         }
         if (rpcName === 'record_weekly_payment') {
           // Intentionally return the live 42703 bug so fallback is tested end-to-end
@@ -319,7 +323,10 @@ describe('Website Button & Workflow Audit', () => {
         if (rpcName === 'record_absence') {
           return req.reply({
             statusCode: 400,
-            body: { code: '42703', message: 'column "profile_id" of relation "absences" does not exist' },
+            body: {
+              code: '42703',
+              message: 'column "profile_id" of relation "absences" does not exist',
+            },
           });
         }
         if (rpcName === 'generate_weekly_schedules') {
@@ -488,7 +495,9 @@ describe('Website Button & Workflow Audit', () => {
 
     // Header Refresh & Notifications drawer toggle
     cy.get('app-premium-dashboard button[aria-label="Refresh dashboard data"]').click();
-    cy.get('app-premium-dashboard button[aria-label="Operational notifications and alerts"]').click();
+    cy.get(
+      'app-premium-dashboard button[aria-label="Operational notifications and alerts"]',
+    ).click();
     cy.contains('app-premium-dashboard button', 'Dismiss').click();
 
     // Period presets & Custom date range
@@ -514,7 +523,9 @@ describe('Website Button & Workflow Audit', () => {
 
     cy.contains('app-premium-dashboard button', 'Collected').click();
     cy.contains('app-premium-dashboard button', 'All').click();
-    cy.get('app-premium-dashboard input[aria-label="Filter recent transactions"]').type('srinu').clear();
+    cy.get('app-premium-dashboard input[aria-label="Filter recent transactions"]')
+      .type('srinu')
+      .clear();
 
     // Excel CSV & PDF Print exports
     cy.contains('app-premium-dashboard button', 'Export Excel (CSV)').click();
@@ -644,7 +655,8 @@ describe('Website Button & Workflow Audit', () => {
       const req = win.indexedDB.open('finance-audit-pro-offline', 1);
       req.onupgradeneeded = () => {
         const idb = req.result;
-        if (!idb.objectStoreNames.contains('cache')) idb.createObjectStore('cache', { keyPath: 'key' });
+        if (!idb.objectStoreNames.contains('cache'))
+          idb.createObjectStore('cache', { keyPath: 'key' });
         if (!idb.objectStoreNames.contains('outbox')) {
           const st = idb.createObjectStore('outbox', { keyPath: 'id', autoIncrement: true });
           st.createIndex('by_status', 'status', { unique: false });

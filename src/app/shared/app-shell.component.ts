@@ -1,3 +1,4 @@
+import { I18nPipe } from './i18n.pipe';
 import { Component, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppHeaderComponent } from './app-header.component';
@@ -11,6 +12,7 @@ import { InstallBannerComponent } from './install-banner.component';
   selector: 'app-shell',
   standalone: true,
   imports: [
+    I18nPipe,
     CommonModule,
     AppHeaderComponent,
     AppSidebarComponent,
@@ -18,7 +20,7 @@ import { InstallBannerComponent } from './install-banner.component';
     InstallBannerComponent,
   ],
   template: `
-    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <a href="#main-content" class="skip-link">{{ 'flow.skip' | i18n }}</a>
     <div
       class="app-shell flex h-[100dvh] w-full overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)]"
     >
@@ -29,7 +31,7 @@ import { InstallBannerComponent } from './install-banner.component';
           <button
             type="button"
             class="fx-sidebar-scrim"
-            aria-label="Close navigation"
+            [attr.aria-label]="'flow.closeNav' | i18n"
             (click)="sidebarService.close()"
           ></button>
         }

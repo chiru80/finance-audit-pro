@@ -1,4 +1,5 @@
 export interface Customer {
+ borrower_id?:string; loan_kind?:string;source_account?:string;interest_paise?:number;fee_paise?:number;
   id: string;
   profile_id: string;
   name: string;

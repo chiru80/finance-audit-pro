@@ -149,7 +149,7 @@
               class="w-full text-left p-3 rounded-xl flex items-center justify-between transition cursor-pointer"
             >
               <div class="truncate pr-2">
-                <p class="text-sm font-bold text-[var(--text-primary)] truncate">{{ c.name }}</p>
+                <p class="text-sm font-bold text-[var(--text-primary)] truncate">{{ c.name }} · {{ c.id.slice(0,8) }}</p>
                 <p class="text-xs text-[var(--text-muted)] mt-0.5">
                   {{ c.phone || ('ledger.no_phone' | i18n) }}
                 </p>
@@ -363,7 +363,15 @@
                             </button>
                           </div>
                         } @else {
-                          <glass-badge status="paid">Recorded</glass-badge>
+                          <glass-badge status="paid">Recorded</glass-badge>@if(android){<button type="button" class="min-h-11 underline mx-2" [disabled]="downloading()||reversingBusy()" (click)="receipt(p,true)">Print</button>}
+                          <button
+                            type="button"
+                            class="min-h-11 underline mx-2 text-sm font-semibold"
+                            [disabled]="downloading() || reversingBusy()"
+                            (click)="receipt(p)"
+                          >
+                            {{ lang.language() === 'te' ? 'రసీదు PDF' : 'Receipt PDF' }}
+                          </button>
                           <button
                             type="button"
                             class="ml-2 text-xs px-2 py-1 rounded bg-[var(--color-danger-tint)] text-[var(--color-danger-text)] border border-[var(--color-danger-border)] font-semibold hover:opacity-90 cursor-pointer"

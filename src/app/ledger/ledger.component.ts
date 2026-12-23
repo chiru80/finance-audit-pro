@@ -1,3 +1,5 @@
+import {android} from '../operations/devices';
+import { I18nService } from '../shared/i18n.service';
 import type { OnInit } from '@angular/core';
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
@@ -125,56 +127,26 @@ export class LedgerComponent implements OnInit {
   async selectCustomer(customer: Customer) {
     this.reversingPaymentId.set(null);
     this.reversalReason = '';
+    this.payments.set([]);
     this.selectedCustomer.set(customer);
     await this.loadPayments(customer.id);
   }
 
   private async loadPayments(customerId: string) {
     try {
-      const { data: history, error } = await this._supabaseService.client
-        .from('payment_history')
-        .select('*')
-        .eq('customer_id', customerId)
-        .order('payment_date', { ascending: false });
-
-      if (error) throw error;
-
-      const rows = (history || []) as any[];
-      const paymentIds = rows.map((r) => r.original_payment_id).filter(Boolean);
-
-      const allocationsByPayment = new Map<string, any[]>();
-      if (paymentIds.length) {
-        const { data: allocs, error: allocError } = await this._supabaseService.client
-          .from('payment_allocations')
-          .select('id, amount, schedule_id, payment_id, weekly_schedules(week_start_date)')
-          .in('payment_id', paymentIds);
-
-        if (allocError) throw allocError;
-        for (const a of (allocs || []) as any[]) {
-          if (!allocationsByPayment.has(a.payment_id)) allocationsByPayment.set(a.payment_id, []);
-          allocationsByPayment.get(a.payment_id)!.push(a);
-        }
-      }
-
-      const payments: LedgerPayment[] = rows.map((p: any) => ({
-        id: p.id,
-        original_payment_id: p.original_payment_id,
-        payment_date: p.payment_date,
-        payment_method: p.payment_method,
-        amount: p.amount,
-        customer_name: p.customer_name,
-        customer_id: p.customer_id,
-        reversed: p.reversed,
-        reference: p.reference,
-        notes: p.notes,
-        allocations: (allocationsByPayment.get(p.original_payment_id) || []).map((a: any) => ({
-          schedule_id: a.schedule_id,
-          amount: a.amount,
-          week_start_date: a.weekly_schedules?.week_start_date,
+      const history = await this._collectionService.getPaymentHistory(customerId);
+      if (this.selectedCustomer()?.id !== customerId) return;
+      this.payments.set(
+        history.map(({ payment_allocations, ...payment }) => ({
+          ...payment,
+          customer_name: this.selectedCustomer()?.name,
+          allocations: payment_allocations.map((a) => ({
+            schedule_id: a.schedule_id,
+            amount: a.amount,
+            week_start_date: a.weekly_schedules?.week_start_date,
+          })),
         })),
-      }));
-
-      this.payments.set(payments);
+      );
     } catch (err) {
       this.error.set(extractErrorMessage(err, 'Failed to load payments'));
     }
@@ -213,6 +185,31 @@ export class LedgerComponent implements OnInit {
     return formatPaiseToINR(amount || 0);
   }
 
+  readonly lang = inject(I18nService);
+  downloading = signal(false);
+  android=android;async receipt(payment: LedgerPayment,print=false) {
+    const customer = this.selectedCustomer();
+    if (!customer || payment.reversed || this.downloading()) return;
+    this.downloading.set(true);
+    this.error.set(null);
+    try {
+      const { data, error } = await this._supabaseService.client
+        .from('payment_history')
+        .select('original_payment_id,amount,payment_method,payment_date,reference')
+        .eq('id', payment.id)
+        .eq('customer_id', customer.id)
+        .eq('reversed', false)
+        .single();
+      if (error || !data)
+        throw new Error('Cannot verify this payment. Refresh the ledger and try again.');
+      const { downloadReceipt } = await import('./receipt');
+      await downloadReceipt(data,customer.name,this.lang.language()==='te',print);
+    } catch (e) {
+      this.error.set(extractErrorMessage(e, 'Receipt unavailable'));
+    } finally {
+      this.downloading.set(false);
+    }
+  }
   startReverse(payment: LedgerPayment) {
     this.error.set(null);
     this.reversingPaymentId.set(payment.original_payment_id || payment.id);
@@ -231,7 +228,11 @@ export class LedgerComponent implements OnInit {
   }
 
   async reversePayment(paymentId: string, providedReason?: string) {
-    const reason = (providedReason ?? window.prompt('Reason for reversing this payment:') ?? '').trim();
+    const reason = (
+      providedReason ??
+      window.prompt('Reason for reversing this payment:') ??
+      ''
+    ).trim();
     if (!reason) return;
     this.reversingBusy.set(true);
     this.error.set(null);

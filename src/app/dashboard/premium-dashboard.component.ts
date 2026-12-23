@@ -54,7 +54,9 @@ export class PremiumDashboardComponent {
   readonly selectedVillageId = signal<string>('all');
   readonly customFrom = signal<string>(getLocalTodayIso());
   readonly customTo = signal<string>(getLocalTodayIso());
-  readonly actionTab = signal<'all' | 'overdue' | 'pending' | 'failed' | 'offline' | 'audit'>('all');
+  readonly actionTab = signal<'all' | 'overdue' | 'pending' | 'failed' | 'offline' | 'audit'>(
+    'all',
+  );
   readonly activityFilter = signal<ActivityFilter>('all');
   readonly activitySearch = signal<string>('');
   readonly notificationsOpen = signal<boolean>(false);
@@ -165,7 +167,17 @@ export class PremiumDashboardComponent {
   readonly outstandingChartGeometry = computed(() => {
     const rows = this.metrics()?.analytics.outstandingTrends ?? [];
     if (!rows.length) {
-      return { linePath: '', areaPath: '', points: [] as Array<{ month: string; label: string; outstanding: number; x: number; y: number }> };
+      return {
+        linePath: '',
+        areaPath: '',
+        points: [] as Array<{
+          month: string;
+          label: string;
+          outstanding: number;
+          x: number;
+          y: number;
+        }>,
+      };
     }
     const maxVal = Math.max(1, ...rows.map((r) => r.outstanding));
     const width = 600;
@@ -294,14 +306,51 @@ export class PremiumDashboardComponent {
       ['Period', m.dateWindow.label, 'Village', this.activeVillageName() ?? 'All Villages'],
       [],
       ['Section', 'Metric', 'Amount (INR)', 'Detail'],
-      ['Summary', 'Period Collections', (m.summary.periodCollected / 100).toFixed(2), `${m.summary.periodCount} entries`],
-      ['Summary', "Today's Collections", (m.summary.todaysCollected / 100).toFixed(2), `${m.summary.todaysCount} entries`],
-      ['Summary', 'Last 7 Days Collections', (m.summary.weeklyCollected / 100).toFixed(2), `${m.summary.weeklyCount} entries`],
-      ['Summary', 'Total Outstanding', (m.summary.outstandingAmount / 100).toFixed(2), `${m.kpis.customersWithDues} borrowers`],
-      ['Comparison', m.comparisons.weekly.label, (m.comparisons.weekly.currentAmount / 100).toFixed(2), `Prev: ${(m.comparisons.weekly.previousAmount / 100).toFixed(2)}`],
-      ['Comparison', m.comparisons.monthly.label, (m.comparisons.monthly.currentAmount / 100).toFixed(2), `Prev: ${(m.comparisons.monthly.previousAmount / 100).toFixed(2)}`],
+      [
+        'Summary',
+        'Period Collections',
+        (m.summary.periodCollected / 100).toFixed(2),
+        `${m.summary.periodCount} entries`,
+      ],
+      [
+        'Summary',
+        "Today's Collections",
+        (m.summary.todaysCollected / 100).toFixed(2),
+        `${m.summary.todaysCount} entries`,
+      ],
+      [
+        'Summary',
+        'Last 7 Days Collections',
+        (m.summary.weeklyCollected / 100).toFixed(2),
+        `${m.summary.weeklyCount} entries`,
+      ],
+      [
+        'Summary',
+        'Total Outstanding',
+        (m.summary.outstandingAmount / 100).toFixed(2),
+        `${m.kpis.customersWithDues} borrowers`,
+      ],
+      [
+        'Comparison',
+        m.comparisons.weekly.label,
+        (m.comparisons.weekly.currentAmount / 100).toFixed(2),
+        `Prev: ${(m.comparisons.weekly.previousAmount / 100).toFixed(2)}`,
+      ],
+      [
+        'Comparison',
+        m.comparisons.monthly.label,
+        (m.comparisons.monthly.currentAmount / 100).toFixed(2),
+        `Prev: ${(m.comparisons.monthly.previousAmount / 100).toFixed(2)}`,
+      ],
       [],
-      ['Village', 'Customers', 'Period Collected (INR)', 'Lifetime Paid (INR)', 'Outstanding (INR)', 'Efficiency %'],
+      [
+        'Village',
+        'Customers',
+        'Period Collected (INR)',
+        'Lifetime Paid (INR)',
+        'Outstanding (INR)',
+        'Efficiency %',
+      ],
       ...m.analytics.villagePerformance.map((v) => [
         v.villageName,
         v.customerCount,
@@ -311,7 +360,15 @@ export class PremiumDashboardComponent {
         `${v.efficiencyPct}%`,
       ]),
       [],
-      ['Activity Date', 'Customer', 'Village', 'Method / Source', 'Reference', 'Amount (INR)', 'Status'],
+      [
+        'Activity Date',
+        'Customer',
+        'Village',
+        'Method / Source',
+        'Reference',
+        'Amount (INR)',
+        'Status',
+      ],
       ...this.filteredActivity().map((r) => [
         r.date,
         r.customerName,

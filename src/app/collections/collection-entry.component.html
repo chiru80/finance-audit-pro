@@ -7,11 +7,11 @@
       <div class="flex items-center gap-2 mb-1">
         <span
           class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-[0.1em] bg-[var(--color-primary-tint)] text-[var(--color-primary-text)] border border-[var(--color-primary-border)]"
-          >Cash Flow</span
+          >{{ 'flow.cash' | i18n }}</span
         >
-        <span class="text-xs text-[var(--text-secondary)] font-medium"
-          >Collections & Schedules</span
-        >
+        <span class="text-xs text-[var(--text-secondary)] font-medium">{{
+          'flow.schedule' | i18n
+        }}</span>
       </div>
       <h1 class="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
         {{ 'collections.title' | i18n }}
@@ -92,7 +92,7 @@
                   for="villageFilter"
                   class="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)]"
                 >
-                  Filter by Village
+                  {{ 'flow.village' | i18n }}
                 </label>
                 <span class="text-[11px] font-medium text-[var(--text-muted)]">
                   {{ filteredCustomers().length }} of {{ customers().length }} borrowers
@@ -104,16 +104,27 @@
                 [value]="selectedVillage()"
                 (change)="onVillageChange($event)"
               >
-                <option value="all">All Villages ({{ customers().length }})</option>
+                <option value="all">
+                  {{ 'flow.allVillages' | i18n }} ({{ customers().length }})
+                </option>
                 @for (village of availableVillages(); track village.id) {
                   <option [value]="village.id">{{ village.name }}</option>
                 }
                 @if (hasUnassignedVillage()) {
-                  <option value="unassigned">No Village Assigned</option>
+                  <option value="unassigned">{{ 'flow.none' | i18n }}</option>
                 }
               </select>
             </div>
 
+            <app-daily-collections
+              [village]="selectedVillage()"
+              [fifo]="allocationDirection() === 'fifo'"
+              [disabled]="loading() || loadingSchedules()"
+              [online]="offlineStatus.isOnline()"
+              (pending)="quickBusy.set($event)"
+              (choose)="selectAccount($event)"
+              (posted)="afterQuickPayment($event)"
+            />
             <!-- Customer Selector -->
             <div>
               <label
@@ -133,13 +144,17 @@
                 <option value="">{{ 'collections.select_borrower' | i18n }}</option>
                 @for (customer of filteredCustomers(); track customer.id) {
                   <option [value]="customer.id">
-                    {{ customer.name }}@if (customer.villages?.name) { — {{ customer.villages.name }} } (Weekly: {{ formatCurrency(customer.weekly_due_amount) }})
+                    {{ customer.name }} · {{ customer.id.slice(0,8) }}
+                    @if (customer.villages?.name) {
+                      — {{ customer.villages.name }}
+                    }
+                    (Weekly: {{ formatCurrency(customer.weekly_due_amount) }})
                   </option>
                 }
               </select>
               @if (filteredCustomers().length === 0) {
                 <p class="mt-1.5 text-xs text-[var(--text-muted)]">
-                  No active borrowers found for this village filter.
+                  {{ 'flow.empty' | i18n }}
                 </p>
               }
             </div>
@@ -153,7 +168,7 @@
               >
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                   <span class="text-xs font-bold uppercase tracking-[0.1em]">
-                    Closure Warning · Loan Completed
+                    {{ 'flow.warning' | i18n }}
                   </span>
                   <span
                     class="px-2 py-0.5 rounded-full text-[11px] font-bold border border-[var(--color-success-border)] bg-[var(--glass-surface-base)]"
@@ -168,8 +183,14 @@
                   } @else {
                     scheduled installments
                   }
-                  totaling <strong>{{ formatCurrency(selectedCustomerObj()!.total_paid || selectedCustomerObj()!.total_due) }}</strong>
-                  have been collected (<strong>₹0.00</strong> remaining). Further collections are locked to prevent duplicate or excess entries.
+                  totaling
+                  <strong>{{
+                    formatCurrency(
+                      selectedCustomerObj()!.total_paid || selectedCustomerObj()!.total_due
+                    )
+                  }}</strong>
+                  have been collected (<strong>₹0.00</strong> remaining). Further collections are
+                  locked to prevent duplicate or excess entries.
                 </p>
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button
@@ -177,14 +198,14 @@
                     (click)="activeTab.set('tracker')"
                     class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--color-success-border)] bg-[var(--glass-surface-base)] text-[var(--color-success-text)] hover:opacity-90 cursor-pointer"
                   >
-                    Inspect Weekly Schedule
+                    {{ 'flow.inspect' | i18n }}
                   </button>
                   <a
                     [routerLink]="['/ledger']"
                     [queryParams]="{ customerId: selectedCustomerObj()!.id }"
                     class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-base)] text-[var(--text-primary)] hover:border-[var(--primary-accent)]"
                   >
-                    View Ledger →
+                    {{ 'flow.ledger' | i18n }}
                   </a>
                 </div>
               </div>
@@ -200,9 +221,15 @@
                   {{ 'collections.amount_label' | i18n }}
                   <span class="text-[var(--color-danger-text)]">*</span>
                 </label>
-                @if (selectedCustomerObj() && !isLoanCompleted() && scheduleSummary()?.nextUnpaidWeek; as nextW) {
-                  <span class="text-[11px] font-mono font-semibold text-[var(--color-primary-text)]">
-                    Next: Week {{ nextW.weekNumber }} ({{ formatCurrency(nextW.remainingPaise) }} left)
+                @if (
+                  selectedCustomerObj() && !isLoanCompleted() && scheduleSummary()?.nextUnpaidWeek;
+                  as nextW
+                ) {
+                  <span
+                    class="text-[11px] font-mono font-semibold text-[var(--color-primary-text)]"
+                  >
+                    Next: Week {{ nextW.weekNumber }} ({{ formatCurrency(nextW.remainingPaise) }}
+                    left)
                   </span>
                 }
               </div>
@@ -215,14 +242,16 @@
                 <input
                   glassInput
                   type="number"
+                  inputmode="decimal"
+                  enterkeyhint="done"
                   id="amount"
                   class="pl-8! font-mono font-semibold text-xl text-[var(--text-primary)] disabled:opacity-50"
                   placeholder="0"
                   [value]="amountInRupees()"
                   (input)="amountInRupees.set(+$any($event.target).value)"
                   [disabled]="isLoanCompleted()"
-                  min="1"
-                  step="1"
+                  min="0.01"
+                  step="0.01"
                   required
                 />
               </div>
@@ -230,9 +259,9 @@
               <!-- Quick Amount Preset Chips (capped strictly to remaining unpaid weeks) -->
               @if (selectedCustomerObj() && !isLoanCompleted()) {
                 <div class="mt-2.5 flex items-center gap-2 flex-wrap">
-                  <span class="text-xs font-medium text-[var(--text-muted)]"
-                    >{{ 'collections.quick_fill' | i18n }}</span
-                  >
+                  <span class="text-xs font-medium text-[var(--text-muted)]">{{
+                    'collections.quick_fill' | i18n
+                  }}</span>
                   @if (nextWeekRemainingPaise() > 0) {
                     <button
                       type="button"
@@ -278,10 +307,14 @@
                   <div
                     class="mt-2.5 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-muted)] p-3 space-y-1.5"
                   >
-                    <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                      <span>Week-by-Week Application</span>
+                    <div
+                      class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]"
+                    >
+                      <span>{{ 'flow.allocation' | i18n }}</span>
                       @if (prev.willCompleteLoan) {
-                        <span class="text-[var(--color-success-text)]">Closes Loan as Completed</span>
+                        <span class="text-[var(--color-success-text)]">{{
+                          'flow.payoff' | i18n
+                        }}</span>
                       }
                     </div>
                     <div class="space-y-1">
@@ -300,7 +333,13 @@
                                   : 'text-[var(--color-warning-text)]'
                               "
                             >
-                              ({{ item.willCompleteWeek ? 'Paid' : formatCurrency(item.remainingAfterPaise) + ' left' }})
+                              ({{
+                                item.willCompleteWeek
+                                  ? ('flow.covered' | i18n)
+                                  : formatCurrency(item.remainingAfterPaise) +
+                                    ' ' +
+                                    ('flow.left' | i18n)
+                              }})
                             </span>
                           </span>
                         </div>
@@ -377,7 +416,7 @@
                 glassInput
                 id="notes"
                 rows="2"
-                placeholder="Optional remarks regarding this transaction"
+                [placeholder]="'flow.remarks' | i18n"
                 [value]="notes()"
                 (input)="notes.set($any($event.target).value)"
               ></textarea>
@@ -392,7 +431,9 @@
                 [loading]="loading()"
                 [disabled]="!canSubmit()"
               >
-                {{ isLoanCompleted() ? 'Loan Completed (Closed)' : ('collections.confirm_record' | i18n) }}
+                {{
+                  isLoanCompleted() ? ('flow.closed' | i18n) : ('collections.confirm_record' | i18n)
+                }}
               </glass-button>
             </div>
           </form>
@@ -426,9 +467,9 @@
               <div
                 class="flex justify-between items-center py-1.5 border-b border-[var(--glass-border-subtle)]"
               >
-                <span class="font-medium text-[var(--text-secondary)]"
-                  >{{ 'collections.weekly_target' | i18n }}</span
-                >
+                <span class="font-medium text-[var(--text-secondary)]">{{
+                  'collections.weekly_target' | i18n
+                }}</span>
                 <span class="font-mono font-bold text-[var(--text-primary)] text-sm">{{
                   formatCurrency(cust.weekly_due_amount)
                 }}</span>
@@ -436,9 +477,9 @@
               <div
                 class="flex justify-between items-center py-1.5 border-b border-[var(--glass-border-subtle)]"
               >
-                <span class="font-medium text-[var(--text-secondary)]"
-                  >{{ 'collections.current_outstanding' | i18n }}</span
-                >
+                <span class="font-medium text-[var(--text-secondary)]">{{
+                  'collections.current_outstanding' | i18n
+                }}</span>
                 <span
                   class="font-mono font-semibold text-sm"
                   [class]="
@@ -453,30 +494,37 @@
               <div
                 class="flex justify-between items-center py-1.5 border-b border-[var(--glass-border-subtle)]"
               >
-                <span class="font-medium text-[var(--text-secondary)]"
-                  >{{ 'collections.total_recovered' | i18n }}</span
-                >
+                <span class="font-medium text-[var(--text-secondary)]">{{
+                  'collections.total_recovered' | i18n
+                }}</span>
                 <span class="font-mono font-bold text-[var(--color-success-text)] text-sm">{{
                   formatCurrency(cust.total_paid)
                 }}</span>
               </div>
               <div class="flex justify-between items-center py-1.5">
-                <span class="font-medium text-[var(--text-secondary)]"
-                  >{{ 'collections.cumulative_due' | i18n }}</span
-                >
+                <span class="font-medium text-[var(--text-secondary)]">{{
+                  'collections.cumulative_due' | i18n
+                }}</span>
                 <span class="font-mono font-bold text-[var(--text-primary)] text-sm">{{
                   formatCurrency(cust.total_due)
                 }}</span>
               </div>
-              <div class="flex justify-between items-center py-1.5 border-t border-[var(--glass-border-subtle)]">
-                <span class="font-medium text-[var(--text-secondary)]">Loan Status</span>
+              <div
+                class="flex justify-between items-center py-1.5 border-t border-[var(--glass-border-subtle)]"
+              >
+                <span class="font-medium text-[var(--text-secondary)]">{{
+                  'flow.loan' | i18n
+                }}</span>
                 @if (isLoanCompleted()) {
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)]">
-                    Completed (Closed)
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--color-success-tint)] text-[var(--color-success-text)] border border-[var(--color-success-border)]"
+                  >
+                    {{ 'flow.closed2' | i18n }}
                   </span>
                 } @else if (hasActiveSchedules()) {
                   <span class="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                    {{ scheduleSummary()!.paidWeeks }} / {{ scheduleSummary()!.totalWeeks }} Weeks Paid
+                    {{ scheduleSummary()!.paidWeeks }} / {{ scheduleSummary()!.totalWeeks }} Weeks
+                    Paid
                   </span>
                 } @else {
                   <span class="text-xs font-medium text-[var(--text-muted)]">
@@ -489,8 +537,10 @@
             @if (scheduleSummary(); as ss) {
               @if (ss.weeks.length > 0) {
                 <div class="pt-2 border-t border-[var(--glass-border-subtle)] space-y-2">
-                  <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                    <span>Week-by-Week Breakdown</span>
+                  <div
+                    class="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]"
+                  >
+                    <span>{{ 'flow.breakdown' | i18n }}</span>
                     <span>{{ ss.paidWeeks }}/{{ ss.totalWeeks }}</span>
                   </div>
                   <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1">
@@ -499,13 +549,21 @@
                         class="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs border border-[var(--glass-border-subtle)] bg-[var(--glass-surface-muted)]"
                       >
                         <div class="min-w-0">
-                          <span class="font-semibold text-[var(--text-primary)]">Wk {{ w.weekNumber }}</span>
-                          <span class="ml-1.5 text-[11px] text-[var(--text-muted)]">{{ w.dueDate | date: 'MMM d' }}</span>
+                          <span class="font-semibold text-[var(--text-primary)]"
+                            >{{ 'flow.week' | i18n }} {{ w.weekNumber }}</span
+                          >
+                          <span class="ml-1.5 text-[11px] text-[var(--text-muted)]">{{
+                            w.dueDate | date: 'MMM d'
+                          }}</span>
                         </div>
                         @if (w.paid) {
-                          <span class="text-[11px] font-bold text-[var(--color-success-text)]">Paid</span>
+                          <span class="text-[11px] font-bold text-[var(--color-success-text)]">{{
+                            'status.paid' | i18n
+                          }}</span>
                         } @else if (w.allocatedPaise > 0) {
-                          <span class="font-mono text-[11px] font-semibold text-[var(--color-warning-text)]">
+                          <span
+                            class="font-mono text-[11px] font-semibold text-[var(--color-warning-text)]"
+                          >
                             {{ formatCurrency(w.remainingPaise) }} left
                           </span>
                         } @else {

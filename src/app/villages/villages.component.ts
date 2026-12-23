@@ -54,6 +54,7 @@ interface VillageSummary extends Village {
             glassInput
             type="text"
             name="newVillageName"
+            aria-label="New village name"
             [(ngModel)]="newVillageName"
             placeholder="New village name..."
             class="sm:w-56"
@@ -447,10 +448,7 @@ export class VillagesComponent implements OnInit {
         if (unassignError) throw unassignError;
       }
 
-      const { error } = await this._supabase.client
-        .from('villages')
-        .delete()
-        .eq('id', village.id);
+      const { error } = await this._supabase.client.from('villages').delete().eq('id', village.id);
       if (error) throw error;
 
       this.villages.update((list) => list.filter((v) => v.id !== village.id));

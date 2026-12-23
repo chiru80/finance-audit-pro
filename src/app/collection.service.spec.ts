@@ -62,6 +62,8 @@ describe('CollectionService', () => {
         p_method: 'cash',
         p_reference: 'REC-001',
         p_notes: 'Weekly collection',
+        p_request_key: expect.any(String),
+        p_collection_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       });
       expect(res.success).toBe(true);
       expect(res.data).toEqual({
@@ -106,153 +108,17 @@ describe('CollectionService', () => {
       expect(res.error).toBe('Database RPC failure');
     });
 
-    it('falls back to direct table insert when RPC fails with 42804 return type mismatch', async () => {
-      mockSupabaseService.client.rpc.mockResolvedValueOnce({
-        data: null,
-        error: {
-          code: '42804',
-          message: 'structure of query does not match function result type',
-        },
+    it.each(['42804', '42703', 'PGRST202'])('fails closed on RPC error %s', async (code) => {
+      mockSupabaseService.client.rpc.mockResolvedValue({
+        error: { code, message: 'RPC unavailable' },
       });
-
-      const existingSchedules = [
-        {
-          id: 'sch-1',
-          due_amount: 50000,
-          week_start_date: '2026-11-23',
-          week_end_date: '2026-11-29',
-          due_date: '2026-11-23',
-          paid: false,
-        },
-      ];
-      const existingCheckChain = {
-        select: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
-        })),
-      };
-      const unpaidQueryChain = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gt: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
-      };
-      const updateScheduleChain = {
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      };
-
-      const paymentsInsertSingle = vi
-        .fn()
-        .mockResolvedValue({ data: { id: 'pay-fallback-1' }, error: null });
-      const paymentsChain = {
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({ single: paymentsInsertSingle })),
-        })),
-      };
-      const allocChain = {
-        insert: vi.fn().mockResolvedValue({ error: null }),
-      };
-
-      let weeklyScheduleCalls = 0;
-      mockSupabaseService.client.from.mockImplementation((table: string) => {
-        if (table === 'weekly_schedules') {
-          weeklyScheduleCalls++;
-          // Call 1: preflight getCustomerScheduleStatuses; Call 2: ensureSchedulesDirect; Call 3: unpaid query; Call 4+: update
-          if (weeklyScheduleCalls <= 2) return existingCheckChain;
-          if (weeklyScheduleCalls === 3) return unpaidQueryChain;
-          return updateScheduleChain;
-        }
-        if (table === 'payments') return paymentsChain;
-        if (table === 'payment_allocations') return allocChain;
-        return {};
+      const res = await createService().recordWeeklyPayment('c', 500, 'cash', '', '', {
+        requestKey: 'retry',
+        collectionDate: '2026-01-01',
       });
-
-      const service = createService();
-      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
-
-      expect(res.success).toBe(true);
-      expect(paymentsChain.insert).toHaveBeenCalled();
-      expect(allocChain.insert).toHaveBeenCalledWith({
-        payment_id: 'pay-fallback-1',
-        schedule_id: 'sch-1',
-        amount: 50000,
-      });
+      expect(res.success).toBe(false);
+      expect(mockSupabaseService.client.from).not.toHaveBeenCalled();
     });
-
-    it('falls back to direct table insert when RPC fails with 42703 column "p_payment_id" does not exist', async () => {
-      mockSupabaseService.client.rpc.mockResolvedValueOnce({
-        data: null,
-        error: {
-          code: '42703',
-          message: 'column "p_payment_id" does not exist',
-        },
-      });
-
-      const existingSchedules = [
-        {
-          id: 'sch-1',
-          due_amount: 50000,
-          week_start_date: '2026-11-23',
-          week_end_date: '2026-11-29',
-          due_date: '2026-11-23',
-          paid: false,
-        },
-      ];
-      const existingCheckChain = {
-        select: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
-        })),
-      };
-      const unpaidQueryChain = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gt: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: existingSchedules, error: null }),
-      };
-      const updateScheduleChain = {
-        update: vi.fn(() => ({
-          eq: vi.fn().mockResolvedValue({ error: null }),
-        })),
-      };
-
-      const paymentsInsertSingle = vi
-        .fn()
-        .mockResolvedValue({ data: { id: 'pay-fallback-42703' }, error: null });
-      const paymentsChain = {
-        insert: vi.fn(() => ({
-          select: vi.fn(() => ({ single: paymentsInsertSingle })),
-        })),
-      };
-      const allocChain = {
-        insert: vi.fn().mockResolvedValue({ error: null }),
-      };
-
-      let weeklyScheduleCalls = 0;
-      mockSupabaseService.client.from.mockImplementation((table: string) => {
-        if (table === 'weekly_schedules') {
-          weeklyScheduleCalls++;
-          if (weeklyScheduleCalls <= 2) return existingCheckChain;
-          if (weeklyScheduleCalls === 3) return unpaidQueryChain;
-          return updateScheduleChain;
-        }
-        if (table === 'payments') return paymentsChain;
-        if (table === 'payment_allocations') return allocChain;
-        return {};
-      });
-
-      const service = createService();
-      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
-
-      expect(res.success).toBe(true);
-      expect(paymentsChain.insert).toHaveBeenCalled();
-      expect(allocChain.insert).toHaveBeenCalledWith({
-        payment_id: 'pay-fallback-42703',
-        schedule_id: 'sch-1',
-        amount: 50000,
-      });
-    });
-
     it('blocks exact ₹500 collection when all weekly schedules are already completed', async () => {
       const completedSchedules = [
         {
@@ -275,9 +141,10 @@ describe('CollectionService', () => {
         if (table === 'payment_allocations') {
           return {
             select: vi.fn(() => ({
-              in: vi
-                .fn()
-                .mockResolvedValue({ data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 50000 }], error: null }),
+              in: vi.fn().mockResolvedValue({
+                data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 50000 }],
+                error: null,
+              }),
             })),
           };
         }
@@ -314,9 +181,10 @@ describe('CollectionService', () => {
         if (table === 'payment_allocations') {
           return {
             select: vi.fn(() => ({
-              in: vi
-                .fn()
-                .mockResolvedValue({ data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 20000 }], error: null }),
+              in: vi.fn().mockResolvedValue({
+                data: [{ payment_id: 'p1', schedule_id: 'sch-1', amount: 20000 }],
+                error: null,
+              }),
             })),
           };
         }
@@ -340,101 +208,10 @@ describe('CollectionService', () => {
       expect(mockSupabaseService.client.rpc).not.toHaveBeenCalled();
     });
 
-    it('allocates week-by-week respecting prior partial allocations in fallback mode', async () => {
-      mockSupabaseService.client.rpc.mockResolvedValueOnce({
-        data: null,
-        error: { code: '42703', message: 'column "p_payment_id" does not exist' },
-      });
-
-      const schedules = [
-        {
-          id: 'sch-1',
-          due_amount: 50000,
-          week_start_date: '2026-11-02',
-          week_end_date: '2026-11-08',
-          due_date: '2026-11-02',
-          paid: false,
-        },
-        {
-          id: 'sch-2',
-          due_amount: 50000,
-          week_start_date: '2026-11-09',
-          week_end_date: '2026-11-15',
-          due_date: '2026-11-09',
-          paid: false,
-        },
-      ];
-      const existingAllocs = [{ payment_id: 'p-prev', schedule_id: 'sch-1', amount: 20000 }];
-
-      const allocInserts: Array<{ payment_id: string; schedule_id: string; amount: number }> = [];
-      const schedUpdates: Array<{ paid: boolean }> = [];
-      let schedCall = 0;
-
-      mockSupabaseService.client.from.mockImplementation((table: string) => {
-        if (table === 'weekly_schedules') {
-          schedCall++;
-          if (schedCall <= 2) {
-            return { select: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: schedules, error: null }) })) };
-          }
-          if (schedCall === 3) {
-            return {
-              select: vi.fn().mockReturnThis(),
-              eq: vi.fn().mockReturnThis(),
-              gt: vi.fn().mockReturnThis(),
-              order: vi.fn().mockResolvedValue({ data: schedules, error: null }),
-            };
-          }
-          return {
-            update: vi.fn((payload: { paid: boolean }) => {
-              schedUpdates.push(payload);
-              return { eq: vi.fn().mockResolvedValue({ error: null }) };
-            }),
-          };
-        }
-        if (table === 'payment_allocations') {
-          return {
-            select: vi.fn(() => ({
-              in: vi.fn().mockResolvedValue({ data: existingAllocs, error: null }),
-            })),
-            insert: vi.fn((payload: { payment_id: string; schedule_id: string; amount: number }) => {
-              allocInserts.push(payload);
-              return Promise.resolve({ error: null });
-            }),
-          };
-        }
-        if (table === 'payment_history') {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-              })),
-            })),
-          };
-        }
-        if (table === 'payments') {
-          return {
-            insert: vi.fn(() => ({
-              select: vi.fn(() => ({
-                single: vi.fn().mockResolvedValue({ data: { id: 'pay-week-split' }, error: null }),
-              })),
-            })),
-          };
-        }
-        return {};
-      });
-
-      const service = createService();
-      const res = await service.recordWeeklyPayment('cust-1', 50000, 'cash');
-
-      expect(res.success).toBe(true);
-      expect(allocInserts).toEqual([
-        { payment_id: 'pay-week-split', schedule_id: 'sch-1', amount: 30000 },
-        { payment_id: 'pay-week-split', schedule_id: 'sch-2', amount: 20000 },
-      ]);
-      expect(schedUpdates[0].paid).toBe(true);
-      expect(schedUpdates[1].paid).toBe(false);
+    it('rejects missing payment confirmation', async () => {
+      mockSupabaseService.client.rpc.mockResolvedValue({ data: [] });
+      expect((await createService().recordWeeklyPayment('c', 500, 'cash')).success).toBe(false);
     });
-
     it('calls reverse_payment RPC cleanly via reversePayment()', async () => {
       mockSupabaseService.client.rpc.mockResolvedValueOnce({
         data: [{ success: true, error_message: null }],
@@ -560,48 +337,12 @@ describe('CollectionService', () => {
       expect(service.success()).toBe('Absence approved');
     });
 
-    it('falls back to direct table update without updated_at when approve_absence returns 42703', async () => {
-      mockSupabaseService.client.rpc.mockResolvedValueOnce({
-        data: null,
-        error: { code: '42703', message: 'record "new" has no field "updated_at"' },
+    it('does not update schedules after absence RPC failure', async () => {
+      mockSupabaseService.client.rpc.mockResolvedValue({
+        error: { code: '42703', message: 'migration required' },
       });
-
-      const fetchSingle = vi.fn().mockResolvedValue({
-        data: { id: 'abs-1', customer_id: 'cust-1', week_start_date: '2026-11-09' },
-        error: null,
-      });
-      const absUpdateEq = vi.fn().mockResolvedValue({ error: null });
-      const absUpdate = vi.fn(() => ({ eq: absUpdateEq }));
-      const schedEq2 = vi.fn().mockResolvedValue({ error: null });
-      const schedEq1 = vi.fn(() => ({ eq: schedEq2 }));
-      const schedUpdate = vi.fn(() => ({ eq: schedEq1 }));
-
-      let absCalls = 0;
-      mockSupabaseService.client.from.mockImplementation((table: string) => {
-        if (table === 'absences') {
-          absCalls++;
-          if (absCalls === 1) {
-            return { select: vi.fn(() => ({ eq: vi.fn(() => ({ single: fetchSingle })) })) };
-          }
-          return { update: absUpdate };
-        }
-        if (table === 'weekly_schedules') {
-          return { update: schedUpdate };
-        }
-        return {};
-      });
-
-      const service = createService();
-      const res = await service.approveAbsence('abs-1', true);
-
-      expect(res.success).toBe(true);
-      expect(absUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'approved',
-          approved_by: 'owner-uuid-1',
-        }),
-      );
-      expect((absUpdate.mock.calls[0][0] as any).updated_at).toBeUndefined();
+      expect((await createService().approveAbsence('abs')).success).toBe(false);
+      expect(mockSupabaseService.client.from).not.toHaveBeenCalled();
     });
   });
 

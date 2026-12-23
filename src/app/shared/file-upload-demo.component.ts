@@ -69,8 +69,8 @@ export class FileUploadDemoComponent {
     try {
       const res = await this.r2.uploadFile(file, 'uploads', (p) => this.progress.set(p));
       this.result.set(res);
-    } catch (e: any) {
-      this.error.set(e.message ?? 'Upload failed');
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : 'Upload failed');
     }
   }
 }

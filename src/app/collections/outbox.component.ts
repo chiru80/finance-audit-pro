@@ -1,3 +1,4 @@
+import { I18nPipe } from '../shared/i18n.pipe';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GlassCardComponent } from '../design-system/components/glass-card.component';
@@ -9,7 +10,7 @@ import { formatPaiseToINR } from '../utils/currency.utils';
 @Component({
   selector: 'app-outbox',
   standalone: true,
-  imports: [CommonModule, GlassCardComponent, GlassButtonComponent],
+  imports: [I18nPipe, CommonModule, GlassCardComponent, GlassButtonComponent],
   template: `
     <div class="max-w-5xl mx-auto space-y-6">
       <glass-card variant="elevated" customClass="p-5 sm:p-6">
@@ -18,13 +19,13 @@ import { formatPaiseToINR } from '../utils/currency.utils';
             <span
               class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-[0.1em] bg-[var(--color-primary-tint)] text-[var(--color-primary-text)] border border-[var(--color-primary-border)] mb-1.5"
             >
-              Sync Queue
+              {{ 'flow.sync' | i18n }}
             </span>
             <h1 class="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              Offline Outbox
+              {{ 'nav.outbox' | i18n }}
             </h1>
             <p class="text-sm text-[var(--text-secondary)] mt-0.5">
-              {{ outbox.pending().length }} pending payment(s) waiting to sync.
+              {{ outbox.pending().length }} {{ 'flow.waiting' | i18n }}
             </p>
           </div>
           <glass-button
@@ -33,12 +34,12 @@ import { formatPaiseToINR } from '../utils/currency.utils';
             [loading]="outbox.syncing()"
             (onClick)="sync()"
           >
-            {{ outbox.syncing() ? 'Syncing…' : 'Sync now' }}
+            {{ (outbox.syncing() ? 'flow.syncing' : 'flow.now') | i18n }}
           </glass-button>
         </div>
         @if (!status.isOnline()) {
           <p class="mt-3 text-xs text-[var(--color-warning-text)]">
-            You are offline. Sync will run automatically when connected.
+            {{ 'flow.offline' | i18n }}
           </p>
         }
       </glass-card>
@@ -57,9 +58,11 @@ import { formatPaiseToINR } from '../utils/currency.utils';
               />
             </svg>
           </div>
-          <h2 class="text-base font-semibold text-[var(--text-primary)]">All caught up</h2>
+          <h2 class="text-base font-semibold text-[var(--text-primary)]">
+            {{ 'flow.done' | i18n }}
+          </h2>
           <p class="mt-1 text-sm text-[var(--text-secondary)]">
-            No pending offline payments waiting to sync.
+            {{ 'flow.noPending' | i18n }}
           </p>
         </glass-card>
       } @else {
@@ -70,11 +73,11 @@ import { formatPaiseToINR } from '../utils/currency.utils';
                 <tr
                   class="border-b border-[var(--glass-border-subtle)] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]"
                 >
-                  <th class="py-3 px-4">Customer</th>
-                  <th class="py-3 px-4 text-right">Amount</th>
-                  <th class="py-3 px-4">Method</th>
-                  <th class="py-3 px-4">Queued</th>
-                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">{{ 'dashboard.customer' | i18n }}</th>
+                  <th class="py-3 px-4 text-right">{{ 'dashboard.amount' | i18n }}</th>
+                  <th class="py-3 px-4">{{ 'reports.method' | i18n }}</th>
+                  <th class="py-3 px-4">{{ 'flow.queued' | i18n }}</th>
+                  <th class="py-3 px-4">{{ 'dashboard.status_label' | i18n }}</th>
                   <th class="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
@@ -107,9 +110,10 @@ import { formatPaiseToINR } from '../utils/currency.utils';
                         <button
                           type="button"
                           class="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
+                          [disabled]="outbox.syncing()"
                           (click)="remove(p.id!)"
                         >
-                          Remove
+                          {{ 'flow.remove' | i18n }}
                         </button>
                       }
                     </td>

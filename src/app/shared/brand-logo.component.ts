@@ -52,8 +52,24 @@ import { Component, Input } from '@angular/core';
       />
 
       <!-- Ascending ledger bars -->
-      <rect x="10.5" y="21.5" width="3.2" height="7.5" rx="1.2" fill="url(#fa-gold)" fill-opacity="0.45" />
-      <rect x="16.4" y="17.5" width="3.2" height="11.5" rx="1.2" fill="url(#fa-gold)" fill-opacity="0.72" />
+      <rect
+        x="10.5"
+        y="21.5"
+        width="3.2"
+        height="7.5"
+        rx="1.2"
+        fill="url(#fa-gold)"
+        fill-opacity="0.45"
+      />
+      <rect
+        x="16.4"
+        y="17.5"
+        width="3.2"
+        height="11.5"
+        rx="1.2"
+        fill="url(#fa-gold)"
+        fill-opacity="0.72"
+      />
       <rect x="22.3" y="13.5" width="3.2" height="15.5" rx="1.2" fill="url(#fa-gold)" />
 
       <!-- Precision audit verification arc -->

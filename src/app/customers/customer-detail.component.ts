@@ -1,3 +1,4 @@
+import {BorrowerComponent} from './borrower.component';
 import type { OnInit } from '@angular/core';
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
@@ -5,7 +6,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { SupabaseService } from '../supabase.service';
 import { AuthService } from '../auth/auth.service';
 import type { Customer } from './customer.types';
-import { CollectionService } from '../collection.service';
+import { CollectionService, type ScheduleRow } from '../collection.service';
 import { formatPaiseToINR } from '../utils/currency.utils';
 import { extractErrorMessage } from '../utils/error.utils';
 import { GlassCardComponent } from '../design-system/components/glass-card.component';
@@ -18,7 +19,7 @@ import { GlassTabsComponent } from '../design-system/components/glass-tabs.compo
   selector: 'app-customer-detail',
   standalone: true,
   imports: [
-    CommonModule,
+    CommonModule,BorrowerComponent,
     DatePipe,
     GlassCardComponent,
     GlassButtonComponent,
@@ -38,9 +39,18 @@ export class CustomerDetailComponent implements OnInit {
   loading = signal(true);
   error = signal<string | null>(null);
   customer = signal<Customer | null>(null);
-  paymentHistory = signal<any[]>([]);
-  schedules = signal<any[]>([]);
-  absences = signal<any[]>([]);
+  paymentHistory = signal<Awaited<ReturnType<CollectionService['getPaymentHistory']>>>([]);
+  schedules = signal<ScheduleRow[]>([]);
+  absences = signal<
+    {
+      id: string;
+      status: string;
+      week_start_date: string;
+      week_end_date: string;
+      created_at: string;
+      reason?: string;
+    }[]
+  >([]);
   activeTab = signal<'schedules' | 'payments' | 'absences'>('schedules');
 
   get detailTabs(): GlassTabItem[] {

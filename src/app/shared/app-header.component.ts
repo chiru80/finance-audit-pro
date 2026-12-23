@@ -25,7 +25,9 @@ interface TopNavLink {
           <button
             (click)="sidebarService.toggle()"
             class="fx-topbar-icon-btn"
-            [attr.aria-label]="sidebarService.isOpen() ? 'Collapse navigation' : 'Expand navigation'"
+            [attr.aria-label]="
+              sidebarService.isOpen() ? 'Collapse navigation' : 'Expand navigation'
+            "
             [attr.aria-expanded]="sidebarService.isOpen()"
             aria-controls="primary-navigation"
             type="button"

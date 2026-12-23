@@ -1,0 +1,28 @@
+:host{display:block;max-width:1120px;margin:auto;color:var(--text-primary);font-size:14px;line-height:1.55}
+h1{font-size:clamp(24px,3vw,34px);font-weight:650;letter-spacing:-.03em}
+h2{font-weight:650;font-size:18px;margin-block:10px}
+nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.line{justify-content:space-between;overflow-wrap:anywhere;padding:8px 0}
+.line+.line{border-top:1px solid var(--glass-border-subtle)}
+section{border:1px solid var(--glass-border-subtle);background:var(--glass-surface-base);border-radius:16px;padding:clamp(14px,3vw,26px);margin-block:18px}
+nav{gap:4px;margin-top:12px}
+button,select,input{color:inherit;min-width:0;max-width:100%;border:1px solid var(--glass-border-subtle);border-radius:10px;min-height:44px;padding:8px 12px;background:var(--glass-surface-elevated);font:inherit}
+option{color:CanvasText;background:Canvas}
+input,select{display:block;width:100%;margin-top:5px}
+.line input{flex:1;min-width:160px}
+button{cursor:pointer;font-weight:550;margin:2px}
+button:hover,a:hover{filter:brightness(1.12)}
+button:disabled{opacity:.55;cursor:default}
+.primary{color:#fff;background:#14644e;border-color:#14644e}
+a{color:var(--color-info-text);font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:6px}
+.tiles,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:16px 0;align-items:end}
+.tiles>div,.answer{padding:14px;background:var(--glass-surface-muted);border-radius:12px;overflow-wrap:anywhere}
+strong{display:block;font-size:clamp(17px,2vw,22px);font-weight:600;font-variant-numeric:tabular-nums}
+small,.hint,label{color:var(--text-secondary);font-size:13px}
+.hint,.answer,p{margin:12px 0}
+[role=alert]{color:var(--color-danger-text)}
+.answer{white-space:pre-line}
+.chart{display:grid;grid-template-columns:90px 1fr minmax(190px,auto);gap:10px;align-items:center;margin:16px 0;font-variant-numeric:tabular-nums}
+.chart i{display:block;border-radius:4px;height:8px;background:#b48839}
+.chart i+i{margin-top:4px;background:#269874}
+@media(max-width:640px){.chart{grid-template-columns:85px 1fr}.chart small{grid-column:2}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles>div{padding:10px}}

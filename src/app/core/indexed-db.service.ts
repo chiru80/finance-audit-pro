@@ -35,7 +35,7 @@ export class IndexedDbService {
     const db = await this.open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(store, 'readwrite');
-      tx.objectStore(store).put(value as any);
+      tx.objectStore(store).put(value);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

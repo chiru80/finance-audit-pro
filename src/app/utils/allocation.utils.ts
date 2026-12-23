@@ -441,7 +441,9 @@ export function computeCustomerScheduleSummary(
     const duePaise = Math.max(0, Number(s.due_amount) || 0);
     const recordedAlloc = Math.max(0, allocBySchedule.get(s.id) ?? 0);
     const paid = Boolean(s.paid) || (duePaise > 0 && recordedAlloc >= duePaise);
-    const allocatedPaise = paid ? Math.max(duePaise, recordedAlloc) : Math.min(duePaise, recordedAlloc);
+    const allocatedPaise = paid
+      ? Math.max(duePaise, recordedAlloc)
+      : Math.min(duePaise, recordedAlloc);
     const remainingPaise = paid ? 0 : Math.max(0, duePaise - allocatedPaise);
 
     return {
@@ -468,7 +470,10 @@ export function computeCustomerScheduleSummary(
   }
 
   const totalDuePaise = weeks.reduce((sum, w) => sum + w.duePaise, 0);
-  const totalAllocatedPaise = weeks.reduce((sum, w) => sum + Math.min(w.duePaise, w.allocatedPaise), 0);
+  const totalAllocatedPaise = weeks.reduce(
+    (sum, w) => sum + Math.min(w.duePaise, w.allocatedPaise),
+    0,
+  );
   const totalRemainingPaise = weeks.reduce((sum, w) => sum + w.remainingPaise, 0);
   const paidWeeks = weeks.filter((w) => w.paid).length;
 

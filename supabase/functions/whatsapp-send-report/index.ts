@@ -1,3 +1,4 @@
+import { reportPages } from '../_shared/report-pages.ts';
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { OpenWAClient } from 'npm:@rmyndharis/openwa@0.12.1';
@@ -26,6 +27,22 @@ function jsonResponse(data: unknown, status = 200) {
   });
 }
 
+function formatDisplayDate(isoDate?: string, withYear = true): string {
+  if (!isoDate) return '—';
+  const d = new Date(`${isoDate.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+}
+
+function formatInr(paise: number): string {
+  return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 async function buildMessage(
   supabase: ReturnType<typeof createClient>,
   profileId: string,
@@ -33,58 +50,143 @@ async function buildMessage(
   startDate?: string,
   endDate?: string,
 ): Promise<string> {
-  const { data: customers } = await supabase
+  const customers = await reportPages(supabase
     .from('customers')
-    .select('id, name, phone, outstanding_balance, total_due, total_paid, status')
+    .select('id, name, phone, outstanding_balance, total_due, total_paid, status',{count:'exact'}).eq('profile_id',profileId)
     .order('outstanding_balance', { ascending: false })
-    .limit(50);
+    .order('id'));
 
-  const { data: payments } = await supabase
+  let paymentsQuery = supabase
     .from('payment_history')
-    .select('*, customers(name)')
-    .order('payment_date', { ascending: false })
-    .limit(100);
+    .select('*, customers(name)',{count:'exact'})
+    .eq('reversed', false)
+    .order('payment_date', { ascending: false });
 
-  let msg = `*Finance Audit Pro — ${reportType.toUpperCase()} Report*`;
-  if (startDate || endDate) {
-    msg += `\n📅 ${startDate || 'All time'} → ${endDate || 'Today'}`;
+  if (startDate) {
+    paymentsQuery = paymentsQuery.gte('payment_date', startDate);
   }
-  msg += '\n────────────────────';
+  if (endDate) {
+    paymentsQuery = paymentsQuery.lte('payment_date', endDate);
+  }
 
-  if (reportType === 'summary' || reportType === 'balances') {
-    const totalOutstanding = customers?.reduce((s: number, c: any) => s + (c.outstanding_balance || 0), 0) || 0;
-    const totalPaid = customers?.reduce((s: number, c: any) => s + (c.total_paid || 0), 0) || 0;
-    const totalCustomers = customers?.length || 0;
+  const payments = await reportPages(paymentsQuery.order('id'));
 
-    msg += `\n\n💼 *Portfolio Summary*`;
-    msg += `\n• Customers: ${totalCustomers}`;
-    msg += `\n• Outstanding: ₹${(totalOutstanding / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-    msg += `\n• Total Paid: ₹${(totalPaid / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  const statementTitle =
+    reportType === 'payments'
+      ? 'PAYMENTS AUDIT STATEMENT'
+      : reportType === 'balances'
+        ? 'BALANCES & RISK STATEMENT'
+        : 'EXECUTIVE PORTFOLIO STATEMENT';
+
+  const periodLabel =
+    startDate || endDate
+      ? `${startDate ? formatDisplayDate(startDate) : 'Inception'} to ${endDate ? formatDisplayDate(endDate) : 'Today'}`
+      : 'All Time';
+
+  const issuedLabel = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const lines: string[] = [
+    '*FINANCE AUDIT PRO*',
+    '_Financial Operations · Verified Statement_',
+    '━━━━━━━━━━━━━━━━━━━',
+    '',
+    `*${statementTitle}*`,
+    `Period: ${periodLabel}`,
+    `Issued: ${issuedLabel}`,
+  ];
+
+  const totalOutstanding = customers?.reduce((s: number, c: any) => s + (c.outstanding_balance || 0), 0) || 0;
+  const totalDue = customers?.reduce((s: number, c: any) => s + (c.total_due || 0), 0) || 0;
+  const totalPaid = customers?.reduce((s: number, c: any) => s + (c.total_paid || 0), 0) || 0;
+  const totalCustomers = customers?.length || 0;
+
+  const periodTotal = payments?.reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0) || 0;
+  const methodTotals = new Map<string, number>();
+  const borrowerTotals = new Map<string, { amount: number; count: number }>();
+
+  for (const p of payments || []) {
+    const amt = Number(p.amount) || 0;
+    const methodRaw = String(p.payment_method || 'other');
+    const method = methodRaw.charAt(0).toUpperCase() + methodRaw.slice(1).toLowerCase();
+    methodTotals.set(method, (methodTotals.get(method) ?? 0) + amt);
+    const name = p.customers?.name || 'Borrower';
+    const prev = borrowerTotals.get(name) ?? { amount: 0, count: 0 };
+    prev.amount += amt;
+    prev.count += 1;
+    borrowerTotals.set(name, prev);
+  }
+
+  const channelMix = [...methodTotals.entries()]
+    .map(([m, amt]) => `${m} ${formatInr(amt)}`)
+    .join(' · ');
+
+  lines.push('', '*EXECUTIVE SUMMARY*');
+  if (reportType === 'payments') {
+    lines.push(
+      `• Total Collected: *${formatInr(periodTotal)}*`,
+      `• Verified Entries: ${payments?.length || 0} transaction(s)`,
+    );
+    if (channelMix) lines.push(`• Channel Mix: ${channelMix}`);
+    lines.push(`• Portfolio Outstanding: ${formatInr(totalOutstanding)}`);
+  } else {
+    const efficiencyPct = totalDue > 0 ? Math.min(100, Math.round((totalPaid / totalDue) * 100)) : 0;
+    lines.push(
+      `• Active Borrowers: ${totalCustomers}`,
+      `• Total Recovered: *${formatInr(totalPaid)}*`,
+      `• Outstanding Balance: *${formatInr(totalOutstanding)}*`,
+      `• Collection Efficiency: ${efficiencyPct}%`,
+    );
+    if (reportType === 'summary' && (payments?.length || 0) > 0) {
+      lines.push(`• Period Collections: ${formatInr(periodTotal)} (${payments?.length || 0} entries)`);
+    }
+  }
+
+  if ((reportType === 'payments' || reportType === 'summary') && borrowerTotals.size > 0) {
+    lines.push('', '*BORROWER SUMMARY*');
+    for (const [name, info] of [...borrowerTotals.entries()].slice(0, 8)) {
+      lines.push(
+        `• *${name}* — *${formatInr(info.amount)}* _(${info.count} ${info.count === 1 ? 'entry' : 'entries'})_`,
+      );
+    }
   }
 
   if (reportType === 'balances' || reportType === 'summary') {
-    msg += `\n\n🔴 *Top Outstanding Balances*`;
-    const top5 = customers?.slice(0, 5) || [];
-    for (const c of top5) {
-      msg += `\n• ${c.name} — ₹${((c.outstanding_balance || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-      if (c.phone) msg += ` (${c.phone})`;
+    lines.push('', '*BORROWER STANDING*');
+    for (const c of (customers || []).slice(0, 8)) {
+      const due = Number(c.outstanding_balance) || 0;
+      const paid = Number(c.total_paid) || 0;
+      const statusTag = due === 0 && paid > 0 ? 'Completed' : `${formatInr(due)} due`;
+      lines.push(`• *${c.name}* — ${statusTag} _(Paid: ${formatInr(paid)})_`);
     }
   }
 
   if (reportType === 'payments' || reportType === 'summary') {
-    msg += `\n\n💰 *Recent Payments (${payments?.length || 0})*`;
-    const recent = payments?.slice(0, 8) || [];
-    for (const p of recent) {
-      const amt = (p.amount || 0) / 100;
-      const name = p.customers?.name || 'Unknown';
-      const date = p.payment_date ? new Date(p.payment_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
-      msg += `\n• ${date} — ${name}: ₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${p.payment_method})`;
+    const count = payments?.length || 0;
+    lines.push('', `*RECENT LEDGER ENTRIES (${count})*`);
+    if (count === 0) {
+      lines.push('• No verified transactions in selected period');
+    } else {
+      const visible = (payments || []).slice(0, 6);
+      for (const p of visible) {
+        const dt = p.payment_date ? formatDisplayDate(p.payment_date, false) : '—';
+        const name = p.customers?.name || 'Borrower';
+        const mRaw = String(p.payment_method || 'other');
+        const method = mRaw.charAt(0).toUpperCase() + mRaw.slice(1).toLowerCase();
+        const ref = p.reference ? ` · Ref ${p.reference}` : '';
+        lines.push(`• ${dt} · *${name}* — ${formatInr(Number(p.amount) || 0)} _(${method}${ref})_`);
+      }
+      if (count > visible.length) {
+        lines.push(`• _… +${count - visible.length} earlier verified entries_`);
+      }
     }
   }
 
-  msg += '\n────────────────────';
-  msg += '\n_Automated report from Finance Audit Pro_';
-  return msg;
+  lines.push('', '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄', '_Ledger Reconciled · Finance Audit Pro_', 'https://weeklyfinance.online');
+  return lines.join('\n');
 }
 
 serve(async (req) => {
@@ -172,7 +274,7 @@ serve(async (req) => {
     const result = await openwa.messages.sendText(cfg.session_name, {
       chatId: recipientPhone.replace('+', '').replace(/\D/g, '') + '@c.us',
       text: message,
-    }, messageIdempotencyKey ? { headers: { 'Idempotency-Key': messageIdempotencyKey } } : undefined);
+    }, messageIdempotencyKey);
 
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const auditClient = serviceKey ? createClient(supabaseUrl, serviceKey) : supabase;

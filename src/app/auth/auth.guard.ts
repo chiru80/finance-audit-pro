@@ -49,20 +49,26 @@ export const adminGuard: CanActivateFn = async () => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
-  if (!authService.isAuthenticated()) {
-    return router.createUrlTree(['/login']);
+  const supabase = inject(SupabaseService);
+  const denied = () =>
+    router.createUrlTree(['/login'], { queryParams: { error: 'owner_required' } });
+  try {
+    const user = authService.user() ?? (await supabase.getSession()).data.session?.user;
+    if (!user) return router.createUrlTree(['/login']);
+    // Only restore offline access for the same previously verified session.
+    const key = 'verified-owner';
+    if (!navigator.onLine) return sessionStorage.getItem(key) === user.id ? true : denied();
+    const { data, error } = await supabase.client.rpc('is_app_owner');
+    if (error || data !== true) {
+      sessionStorage.removeItem(key);
+      if (!error && data === false) await authService.signOut();
+      return denied();
+    }
+    sessionStorage.setItem(key, user.id);
+    return true;
+  } catch {
+    return denied();
   }
-
-  const supabaseService = inject(SupabaseService);
-  const { data, error } = await supabaseService.client.rpc('is_app_owner');
-  if (error || data !== true) {
-    // Returning a UrlTree lets the router perform the redirect as part of this
-    // navigation. Calling router.navigate() here can be cancelled because the
-    // original navigation is still in progress, which makes the click look dead.
-    return router.createUrlTree(['/dashboard']);
-  }
-
-  return true;
 };
 
 /**

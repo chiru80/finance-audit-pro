@@ -1,3 +1,4 @@
+import { paymentRequest } from '../utils/payment-request';
 import type { OnInit } from '@angular/core';
 import { Component, Input, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
@@ -5,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { I18nPipe } from '../shared/i18n.pipe';
 import { SupabaseService } from '../supabase.service';
 import { AuthService } from '../auth/auth.service';
-import { CollectionService } from '../collection.service';
+import { CollectionService, type ScheduleRow } from '../collection.service';
 import type { Customer } from '../customers/customer.types';
 import type { CustomerScheduleSummary, WeekScheduleStatus } from '../utils/allocation.utils';
 import { formatPaiseToINR } from '../utils/currency.utils';
@@ -41,7 +42,7 @@ export class WeeklyTrackerComponent implements OnInit {
   success = signal<string | null>(null);
   customers = signal<Customer[]>([]);
   customerId = signal<string | null>(null);
-  schedules = signal<any[]>([]);
+  schedules = signal<ScheduleRow[]>([]);
   scheduleSummary = signal<CustomerScheduleSummary | null>(null);
   weekStatusById = signal<Record<string, WeekScheduleStatus>>({});
   selectedCustomerName = signal<string>('');
@@ -120,7 +121,9 @@ export class WeeklyTrackerComponent implements OnInit {
     }
   }
 
+  private retry?: { signature: string; request: ReturnType<typeof paymentRequest> };
   async collectForWeek(scheduleId: string) {
+    if (this.loading()) return;
     const cid = this.customerId();
     if (!cid) return;
 
@@ -147,18 +150,23 @@ export class WeeklyTrackerComponent implements OnInit {
         throw new Error('This week is already settled.');
       }
 
+      const signature = JSON.stringify([cid, scheduleId, amountPaise]);
+      if (this.retry?.signature !== signature)
+        this.retry = { signature, request: paymentRequest() };
       const res = await this._collectionService.recordWeeklyPayment(
         cid,
         amountPaise,
         'cash',
         '',
         `Payment for schedule ${scheduleId}`,
+        this.retry.request,
       );
 
       if (!res.success) {
         throw new Error(res.error || 'Payment recording failed');
       }
 
+      this.retry = undefined;
       this.success.set('Collection recorded successfully');
       setTimeout(() => this.success.set(null), 3000);
       await this.loadSchedules(cid);
@@ -169,7 +177,7 @@ export class WeeklyTrackerComponent implements OnInit {
     }
   }
 
-  startMarkAbsent(schedule: any) {
+  startMarkAbsent(schedule: ScheduleRow) {
     this.error.set(null);
     this.markingAbsentScheduleId.set(schedule.id);
     this.absenceReason = 'Customer was unavailable';
@@ -180,7 +188,7 @@ export class WeeklyTrackerComponent implements OnInit {
     this.absenceReason = '';
   }
 
-  async confirmMarkAbsent(schedule: any) {
+  async confirmMarkAbsent(schedule: ScheduleRow) {
     const cid = this.customerId();
     const reason = this.absenceReason.trim();
     if (!cid || !reason || this.loading()) return;
@@ -189,7 +197,11 @@ export class WeeklyTrackerComponent implements OnInit {
     this.error.set(null);
 
     try {
-      const res = await this._collectionService.recordAbsence(cid, schedule.week_start_date, reason);
+      const res = await this._collectionService.recordAbsence(
+        cid,
+        schedule.week_start_date,
+        reason,
+      );
       if (!res.success) {
         throw new Error(res.error || 'Failed to record absence');
       }
@@ -207,7 +219,7 @@ export class WeeklyTrackerComponent implements OnInit {
     }
   }
 
-  async markAbsent(schedule: any) {
+  async markAbsent(schedule: ScheduleRow) {
     this.startMarkAbsent(schedule);
   }
 
@@ -235,7 +247,7 @@ export class WeeklyTrackerComponent implements OnInit {
 
       if (schedRes.error) throw schedRes.error;
       const data = schedRes.data || [];
-      this.schedules.set(data as any[]);
+      this.schedules.set(data as ScheduleRow[]);
       this.scheduleSummary.set(summary);
       if (summary) {
         const map: Record<string, WeekScheduleStatus> = {};

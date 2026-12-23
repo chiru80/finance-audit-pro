@@ -2,6 +2,39 @@
 @import './app/design-system/styles/glass-tokens.css';
 @import './app/dashboard/dashboard-visuals.css';
 
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Noto Sans Telugu';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/noto-sans-telugu/files/noto-sans-telugu-telugu-wght-normal.woff2)
+    format('woff2-variations');
+  unicode-range: U+0951-0952, U+0964-0965, U+0C00-0C7F, U+1CDA, U+1CF2, U+200C-200D, U+25CC;
+}
 @variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
 
 @theme {
@@ -177,10 +210,15 @@ body {
   padding-block: 1.75rem;
 }
 @media (min-width: 768px) {
-  .fx-page { padding-inline: 2.25rem; padding-block: 2.25rem; }
+  .fx-page {
+    padding-inline: 2.25rem;
+    padding-block: 2.25rem;
+  }
 }
 @media (min-width: 1280px) {
-  .fx-page { padding-inline: 3rem; }
+  .fx-page {
+    padding-inline: 3rem;
+  }
 }
 
 .fx-page-head {
@@ -192,7 +230,11 @@ body {
   border-bottom: 1px solid var(--glass-border-subtle);
 }
 @media (min-width: 640px) {
-  .fx-page-head { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+  .fx-page-head {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
 }
 
 .fx-eyebrow {
@@ -302,11 +344,31 @@ body {
   background: var(--color-primary-tint);
   color: var(--color-primary-text);
 }
-.fx-icon-tile--success { border-color: var(--color-success-border); background: var(--color-success-tint); color: var(--color-success-text); }
-.fx-icon-tile--warning { border-color: var(--color-warning-border); background: var(--color-warning-tint); color: var(--color-warning-text); }
-.fx-icon-tile--danger  { border-color: var(--color-danger-border);  background: var(--color-danger-tint);  color: var(--color-danger-text); }
-.fx-icon-tile--info    { border-color: var(--color-info-border);    background: var(--color-info-tint);    color: var(--color-info-text); }
-.fx-icon-tile--neutral { border-color: var(--color-neutral-border); background: var(--color-neutral-tint); color: var(--color-neutral-text); }
+.fx-icon-tile--success {
+  border-color: var(--color-success-border);
+  background: var(--color-success-tint);
+  color: var(--color-success-text);
+}
+.fx-icon-tile--warning {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-tint);
+  color: var(--color-warning-text);
+}
+.fx-icon-tile--danger {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+}
+.fx-icon-tile--info {
+  border-color: var(--color-info-border);
+  background: var(--color-info-tint);
+  color: var(--color-info-text);
+}
+.fx-icon-tile--neutral {
+  border-color: var(--color-neutral-border);
+  background: var(--color-neutral-tint);
+  color: var(--color-neutral-text);
+}
 
 .fx-chip {
   display: inline-flex;
@@ -380,31 +442,48 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   font-weight: 700;
   letter-spacing: -0.005em;
   cursor: pointer;
-  transition: background-color var(--glass-transition-fast), border-color var(--glass-transition-fast), color var(--glass-transition-fast), transform var(--glass-transition-fast);
+  transition:
+    background-color var(--glass-transition-fast),
+    border-color var(--glass-transition-fast),
+    color var(--glass-transition-fast),
+    transform var(--glass-transition-fast);
   border: 1px solid transparent;
   white-space: nowrap;
 }
-.fx-btn:hover:not(:disabled) { transform: translateY(-1px); }
-.fx-btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+.fx-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.fx-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
 .fx-btn--primary {
   background: var(--primary-accent);
   color: var(--color-on-primary);
   border-color: transparent;
   box-shadow: var(--glass-shadow-sm);
 }
-.fx-btn--primary:hover { background: var(--primary-hover); color: var(--color-on-primary); }
+.fx-btn--primary:hover {
+  background: var(--primary-hover);
+  color: var(--color-on-primary);
+}
 .fx-btn--secondary {
   background: var(--glass-surface-elevated);
   color: var(--text-primary);
   border-color: var(--glass-border-crisp);
 }
-.fx-btn--secondary:hover { background: var(--color-surface-hover); border-color: var(--color-border-medium); }
+.fx-btn--secondary:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-medium);
+}
 .fx-btn--quiet {
   background: transparent;
   color: var(--text-secondary);
   border-color: var(--glass-border-subtle);
 }
-.fx-btn--quiet:hover { background: var(--color-surface-hover); color: var(--text-primary); }
+.fx-btn--quiet:hover {
+  background: var(--color-surface-hover);
+  color: var(--text-primary);
+}
 
 .fx-segment {
   display: inline-flex;
@@ -427,7 +506,9 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   white-space: nowrap;
   transition: all var(--glass-transition-fast);
 }
-.fx-segment button:hover { color: var(--text-primary); }
+.fx-segment button:hover {
+  color: var(--text-primary);
+}
 .fx-segment button.is-active {
   background: var(--glass-surface-elevated);
   color: var(--text-primary);
@@ -457,11 +538,23 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   color: var(--text-primary);
   vertical-align: middle;
 }
-.fx-table tbody tr:last-child td { border-bottom: 0; }
-.fx-table tbody tr { transition: background-color var(--glass-transition-fast); }
-.fx-table tbody tr:hover { background: var(--color-surface-hover); }
-.fx-table .text-right, .fx-table th.text-right { text-align: right; }
-.fx-table .text-center, .fx-table th.text-center { text-align: center; }
+.fx-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.fx-table tbody tr {
+  transition: background-color var(--glass-transition-fast);
+}
+.fx-table tbody tr:hover {
+  background: var(--color-surface-hover);
+}
+.fx-table .text-right,
+.fx-table th.text-right {
+  text-align: right;
+}
+.fx-table .text-center,
+.fx-table th.text-center {
+  text-align: center;
+}
 
 .fx-progress {
   height: 4px;
@@ -486,11 +579,26 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   padding: 3.5rem 1.5rem;
   text-align: center;
 }
-.fx-empty h3 { margin: 0; font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); }
-.fx-empty p { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); max-width: 32rem; }
+.fx-empty h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.fx-empty p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  max-width: 32rem;
+}
 
 .fx-skeleton {
-  background: linear-gradient(90deg, rgba(230,218,199,0.05) 0%, rgba(230,218,199,0.12) 50%, rgba(230,218,199,0.05) 100%);
+  background: linear-gradient(
+    90deg,
+    rgba(230, 218, 199, 0.05) 0%,
+    rgba(230, 218, 199, 0.12) 50%,
+    rgba(230, 218, 199, 0.05) 100%
+  );
   background-size: 200% 100%;
   animation: glass-shimmer 1.5s ease-in-out infinite;
   border-radius: 8px;
@@ -504,7 +612,11 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   border-top-color: var(--primary-accent);
   animation: fx-spin 700ms linear infinite;
 }
-@keyframes fx-spin { to { transform: rotate(360deg); } }
+@keyframes fx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .fx-link {
   color: var(--color-info-text);
@@ -512,11 +624,19 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
   text-decoration: none;
   transition: color var(--glass-transition-fast);
 }
-.fx-link:hover { color: var(--primary-hover); }
+.fx-link:hover {
+  color: var(--primary-hover);
+}
 
-.fx-balance-pos { color: var(--color-success-text); }
-.fx-balance-neg { color: var(--color-danger-text); }
-.fx-balance-warn { color: var(--color-warning-text); }
+.fx-balance-pos {
+  color: var(--color-success-text);
+}
+.fx-balance-neg {
+  color: var(--color-danger-text);
+}
+.fx-balance-warn {
+  color: var(--color-warning-text);
+}
 
 .fx-mono-amount {
   font-family: var(--font-mono);
@@ -580,31 +700,73 @@ input[type='date'].fx-input::-webkit-calendar-picker-indicator {
 
 /* ---------- Mobile hardening ---------- */
 @media (max-width: 639px) {
-  html, body { overflow-x: hidden; }
+  html,
+  body {
+    overflow-x: hidden;
+  }
   /* Prevent iOS input zoom */
-  input, select, textarea { font-size: 16px !important; }
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
   /* Comfortable tap targets */
-  button, a, [role="button"] { min-height: 40px; }
+  button,
+  a,
+  [role='button'] {
+    min-height: 40px;
+  }
   /* Tables scroll instead of breaking layout */
-  table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   /* Safe-area padding for fixed bars */
-  .app-shell { padding-bottom: env(safe-area-inset-bottom); }
+  .app-shell {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
 /* Safe-area insets for notched devices */
 @supports (padding: env(safe-area-inset-top)) {
-  .app-header, header.sticky { padding-top: env(safe-area-inset-top); }
+  .app-header,
+  header.sticky {
+    padding-top: env(safe-area-inset-top);
+  }
 }
 
 /* ---------- Tablet hardening (640px - 1023px) ---------- */
 @media (min-width: 640px) and (max-width: 1023px) {
-  html, body { overflow-x: hidden; }
-  input, select, textarea { font-size: 16px; }
-  button, a, [role="button"] { min-height: 44px; }
-  table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  html,
+  body {
+    overflow-x: hidden;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button,
+  a,
+  [role='button'] {
+    min-height: 44px;
+  }
+  table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   /* Slightly tighter page padding on tablet */
-  .fx-page { padding-inline: 1.5rem; padding-block: 1.5rem; }
+  .fx-page {
+    padding-inline: 1.5rem;
+    padding-block: 1.5rem;
+  }
   /* Keep cards from stretching too wide */
-  .fx-card { max-width: 100%; }
+  .fx-card {
+    max-width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -708,8 +870,16 @@ textarea[glassInput] {
 .fx-auth-shell {
   background-color: var(--bg-primary);
   background-image:
-    radial-gradient(ellipse 60% 50% at 8% 8%, color-mix(in srgb, var(--primary-accent) 13%, transparent), transparent 72%),
-    radial-gradient(ellipse 48% 44% at 92% 92%, color-mix(in srgb, var(--color-info) 9%, transparent), transparent 72%);
+    radial-gradient(
+      ellipse 60% 50% at 8% 8%,
+      color-mix(in srgb, var(--primary-accent) 13%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 48% 44% at 92% 92%,
+      color-mix(in srgb, var(--color-info) 9%, transparent),
+      transparent 72%
+    );
 }
 
 .fx-auth-form-card {
@@ -734,7 +904,10 @@ textarea[glassInput] {
   border-radius: var(--ds-radius-card, 17px);
   background: var(--ds-surface, var(--glass-surface-base));
   box-shadow: var(--ds-shadow-card, 0 8px 22px -16px rgba(36, 35, 31, 0.24));
-  transition: border-color var(--glass-transition-fast), transform var(--glass-transition-fast), box-shadow var(--glass-transition-fast);
+  transition:
+    border-color var(--glass-transition-fast),
+    transform var(--glass-transition-fast),
+    box-shadow var(--glass-transition-fast);
 }
 
 .fx-metric-tile:hover {

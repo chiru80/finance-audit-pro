@@ -488,7 +488,9 @@ describe('DashboardService.getOperationsSnapshot', () => {
       createChainableQuery(tables[table] ?? { data: [], error: null }),
     );
 
-    const emissions = await firstValueFrom(service.getOperationsSnapshot().pipe(take(2), toArray()));
+    const emissions = await firstValueFrom(
+      service.getOperationsSnapshot().pipe(take(2), toArray()),
+    );
 
     expect(emissions[0]).toEqual({ status: 'loading' });
     expect(emissions[1].status).toBe('success');
@@ -508,7 +510,9 @@ describe('DashboardService.getOperationsSnapshot', () => {
       return createChainableQuery({ data: [], error: null });
     });
 
-    const emissions = await firstValueFrom(service.getOperationsSnapshot().pipe(take(2), toArray()));
+    const emissions = await firstValueFrom(
+      service.getOperationsSnapshot().pipe(take(2), toArray()),
+    );
 
     expect(emissions[0]).toEqual({ status: 'loading' });
     expect(emissions[1]).toEqual({ status: 'error', message: 'Ledger timeout' });

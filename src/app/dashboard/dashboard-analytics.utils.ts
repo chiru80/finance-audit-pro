@@ -334,7 +334,11 @@ export function computeDeltaPct(current: number, previous: number): number | nul
   return Math.round(((current - previous) / previous) * 100);
 }
 
-function inDateRange(dateStr: string | null | undefined, from: string | null, to: string | null): boolean {
+function inDateRange(
+  dateStr: string | null | undefined,
+  from: string | null,
+  to: string | null,
+): boolean {
   if (!dateStr) return false;
   const d = dateStr.slice(0, 10);
   if (from && d < from) return false;
@@ -398,7 +402,9 @@ export function computeDashboardMetrics(
     : snapshot.onlinePayments;
 
   const scopedPendingAbsences = villageFilterActive
-    ? snapshot.pendingAbsences.filter((a) => customerMap.get(a.customer_id)?.village_id === filter.villageId)
+    ? snapshot.pendingAbsences.filter(
+        (a) => customerMap.get(a.customer_id)?.village_id === filter.villageId,
+      )
     : snapshot.pendingAbsences;
 
   const activePayments = scopedPayments.filter((p) => !p.reversed);
@@ -439,7 +445,13 @@ export function computeDashboardMetrics(
 
   const overdueByCustomer = new Map<
     string,
-    { customerName: string; villageName: string | null; count: number; amount: number; oldestDate: string }
+    {
+      customerName: string;
+      villageName: string | null;
+      count: number;
+      amount: number;
+      oldestDate: string;
+    }
   >();
   for (const s of overdueSchedules) {
     const existing = overdueByCustomer.get(s.customer_id);
@@ -535,7 +547,9 @@ export function computeDashboardMetrics(
 
   // Offline Synchronization Failures & Queue (OutboxService)
   const scopedOutbox = villageFilterActive
-    ? outboxItems.filter((item) => customerMap.get(item.customerId)?.village_id === filter.villageId)
+    ? outboxItems.filter(
+        (item) => customerMap.get(item.customerId)?.village_id === filter.villageId,
+      )
     : outboxItems;
   const offlineFailed = scopedOutbox.filter((o) => o.status === 'failed' || o.attempts > 0);
   const offlinePending = scopedOutbox.filter((o) => o.status !== 'failed' && o.attempts === 0);
@@ -579,7 +593,10 @@ export function computeDashboardMetrics(
       subtitle: `${log.table_name}${extractAuditReason(log.new_values)}`,
       amountPaise: extractAuditAmount(log.new_values),
       date: log.created_at.slice(0, 10),
-      severity: log.action === 'payment_reversed' || log.action === 'customer_deleted' ? 'danger' : 'warning',
+      severity:
+        log.action === 'payment_reversed' || log.action === 'customer_deleted'
+          ? 'danger'
+          : 'warning',
       badge: 'Audit Alert',
       route: ['/audit-log'],
     }));
@@ -631,7 +648,11 @@ export function computeDashboardMetrics(
       bucket.count += 1;
     }
   }
-  const dayFmt = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  const dayFmt = new Intl.DateTimeFormat('en-US', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC',
+  });
   const maxDaily = Math.max(0, ...[...dailySums.values()].map((v) => v.amount));
   const dailyPerformance: DailyCollectionPoint[] = dailyDates.map((d) => {
     const entry = dailySums.get(d)!;
@@ -697,7 +718,8 @@ export function computeDashboardMetrics(
 
   for (const p of snapshot.payments) {
     if (p.reversed) continue;
-    if (!inDateRange(p.payment_date, window.from, filter.preset === 'all' ? null : window.to)) continue;
+    if (!inDateRange(p.payment_date, window.from, filter.preset === 'all' ? null : window.to))
+      continue;
     const cust = customerMap.get(p.customer_id);
     const bucketKey = p.village_id ?? cust?.village_id ?? '__unassigned__';
     const bucket = villageBuckets.get(bucketKey);
@@ -711,14 +733,16 @@ export function computeDashboardMetrics(
   );
   const grandVillagePeriodTotal = allVillageRows.reduce((sum, v) => sum + v.periodCollected, 0);
   const grandVillageTotal = allVillageRows.reduce((sum, v) => sum + v.totalCollected, 0);
-  const shareDenominator = grandVillagePeriodTotal > 0 ? grandVillagePeriodTotal : grandVillageTotal;
+  const shareDenominator =
+    grandVillagePeriodTotal > 0 ? grandVillagePeriodTotal : grandVillageTotal;
 
   const villagePerformance: VillagePerformanceRow[] = allVillageRows
     .map((v) => {
       const num = grandVillagePeriodTotal > 0 ? v.periodCollected : v.totalCollected;
       return {
         ...v,
-        efficiencyPct: v.totalDue > 0 ? Math.min(100, Math.round((v.totalCollected / v.totalDue) * 100)) : 0,
+        efficiencyPct:
+          v.totalDue > 0 ? Math.min(100, Math.round((v.totalCollected / v.totalDue) * 100)) : 0,
         sharePct: shareDenominator > 0 ? Math.round((num / shareDenominator) * 100) : 0,
       };
     })
@@ -733,11 +757,15 @@ export function computeDashboardMetrics(
     .reduce((sum, s) => sum + (s.due_amount || 0), 0);
   // Use customer total_paid bounded by maturedDue when schedules carry partial payments cleanly
   const maturedCollected =
-    maturedDue > 0 ? Math.min(maturedDue, Math.max(maturedPaidByFlag, totalAllocatedRecovered)) : totalAllocatedRecovered;
+    maturedDue > 0
+      ? Math.min(maturedDue, Math.max(maturedPaidByFlag, totalAllocatedRecovered))
+      : totalAllocatedRecovered;
   const maturedEfficiencyPct =
     maturedDue > 0 ? Math.min(100, Math.round((maturedCollected / maturedDue) * 100)) : 0;
   const portfolioEfficiencyPct =
-    totalScheduledDue > 0 ? Math.min(100, Math.round((totalAllocatedRecovered / totalScheduledDue) * 100)) : 0;
+    totalScheduledDue > 0
+      ? Math.min(100, Math.round((totalAllocatedRecovered / totalScheduledDue) * 100))
+      : 0;
 
   // Outstanding Amount Trends (last 6 months cumulative scheduled due <= monthEnd - cumulative collected <= monthEnd)
   const outstandingTrends: OutstandingTrendPoint[] = monthlyRaw.map((m) => {
@@ -814,8 +842,8 @@ export function computeDashboardMetrics(
     };
   });
 
-  const recentActivity = [...ledgerRows, ...onlinePendingOrFailedRows, ...overdueActivityRows].sort((a, b) =>
-    b.sortKey.localeCompare(a.sortKey),
+  const recentActivity = [...ledgerRows, ...onlinePendingOrFailedRows, ...overdueActivityRows].sort(
+    (a, b) => b.sortKey.localeCompare(a.sortKey),
   );
 
   // Weekly & Monthly Comparisons

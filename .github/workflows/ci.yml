@@ -54,6 +54,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm test -- --watch=false
+      - run: npm run test:ledger
       - run: npm run build -- --configuration development
 
   build:

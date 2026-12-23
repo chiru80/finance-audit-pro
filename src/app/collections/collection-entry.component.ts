@@ -1,5 +1,8 @@
+import { DailyCollectionsComponent } from './daily-collections.component';
+import { I18nService } from '../shared/i18n.service';
+import { paymentRequest } from '../utils/payment-request';
 import type { OnInit } from '@angular/core';
-import { Component, inject, signal, computed } from '@angular/core';
+import { Component, inject, signal, computed, viewChild } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -16,10 +19,7 @@ import { GlassButtonComponent } from '../design-system/components/glass-button.c
 import type { GlassTabItem } from '../design-system/components/glass-tabs.component';
 import { GlassTabsComponent } from '../design-system/components/glass-tabs.component';
 import { GlassInputDirective } from '../design-system/components/glass-input.directive';
-import {
-  previewWeekByWeekPayment,
-  type CustomerScheduleSummary,
-} from '../utils/allocation.utils';
+import { previewWeekByWeekPayment, type CustomerScheduleSummary } from '../utils/allocation.utils';
 import { formatPaiseToINR } from '../utils/currency.utils';
 import { extractErrorMessage } from '../utils/error.utils';
 import { I18nPipe } from '../shared/i18n.pipe';
@@ -33,6 +33,7 @@ import { I18nPipe } from '../shared/i18n.pipe';
     FormsModule,
     RouterLink,
     WeeklyTrackerComponent,
+    DailyCollectionsComponent,
     GlassCardComponent,
     GlassButtonComponent,
     GlassTabsComponent,
@@ -43,6 +44,7 @@ import { I18nPipe } from '../shared/i18n.pipe';
   styleUrls: ['./collection-entry.component.css'],
 })
 export class CollectionEntryComponent implements OnInit {
+  private readonly i18n = inject(I18nService);
   private readonly _supabaseService = inject(SupabaseService);
   private readonly _authService = inject(AuthService);
   private readonly _collectionService = inject(CollectionService);
@@ -157,7 +159,7 @@ export class CollectionEntryComponent implements OnInit {
     const cust = this.selectedCustomerObj();
     if (!cust) return null;
     if (this.isLoanCompleted()) {
-      return 'Loan completed — all weekly installments are settled. Further collections are closed.';
+      return this.i18n.get('flow.closedLoan');
     }
 
     const paise = Math.round((Number(this.amountInRupees()) || 0) * 100);
@@ -166,7 +168,7 @@ export class CollectionEntryComponent implements OnInit {
     const summary = this.scheduleSummary();
     if (summary && summary.totalWeeks > 0) {
       if (paise > summary.totalRemainingPaise) {
-        return `Entered ${formatPaiseToINR(paise)} exceeds remaining unpaid balance (${formatPaiseToINR(summary.totalRemainingPaise)}) across remaining week(s).`;
+        return this.i18n.get('flow.exceeds') + ' ' + formatPaiseToINR(summary.totalRemainingPaise);
       }
       if (!this.allowPartialPayments() && summary.nextUnpaidWeek) {
         const minRequired = Math.min(
@@ -174,18 +176,25 @@ export class CollectionEntryComponent implements OnInit {
           summary.totalRemainingPaise,
         );
         if (paise < minRequired) {
-          return `Partial payments are disabled. Amount must be at least ${formatPaiseToINR(minRequired)} to settle Week ${summary.nextUnpaidWeek.weekNumber}.`;
+          return this.i18n.get('flow.minimum') + ' ' + formatPaiseToINR(minRequired);
         }
       }
     } else if ((cust.total_due || 0) > 0 && paise > (cust.outstanding_balance || 0)) {
-      return `Entered ${formatPaiseToINR(paise)} exceeds remaining outstanding balance (${formatPaiseToINR(cust.outstanding_balance || 0)}).`;
+      return this.i18n.get('flow.exceeds') + ' ' + formatPaiseToINR(cust.outstanding_balance || 0);
     }
 
     return null;
   });
 
   canSubmit = computed(() => {
-    if (this.loading() || !this.selectedCustomer() || this.isLoanCompleted()) return false;
+    if (
+      this.quickBusy() ||
+      this.loadingSchedules() ||
+      this.loading() ||
+      !this.selectedCustomer() ||
+      this.isLoanCompleted()
+    )
+      return false;
     const paise = Math.round((Number(this.amountInRupees()) || 0) * 100);
     if (paise <= 0) return false;
     return !this.amountValidationError();
@@ -203,11 +212,20 @@ export class CollectionEntryComponent implements OnInit {
     { id: 'tracker', label: 'Weekly Tracker & Absences' },
   ];
 
+  daily = viewChild(DailyCollectionsComponent);
+  quickBusy = signal(false);
+  private initial = true;
+  async afterQuickPayment(label: string) {
+    this.loading.set(true);
+    this.success.set(this.i18n.get('flow.recorded') + ' · ' + label);
+    await Promise.all([this.loadCustomers(), this.daily()?.reload()]);
+  }
   ngOnInit() {
     this.loadCustomers();
   }
 
   async loadCustomers() {
+    const cacheKey = 'customers:active:' + this._authService.user()?.id;
     try {
       const [custRes, settingsRes] = await Promise.all([
         this._supabaseService.client
@@ -235,30 +253,34 @@ export class CollectionEntryComponent implements OnInit {
       const list = custRes.data as Customer[];
       this.customers.set(list);
       this.customersLoaded.set(true);
-      await this.idb.put('cache', { key: 'customers:active', value: list, ts: Date.now() });
+      await this.idb.put('cache', { key: cacheKey, value: list, ts: Date.now() });
 
       const qVid = this._route.snapshot.queryParamMap.get('villageId');
-      if (qVid) {
+      if (this.initial && qVid) {
         this.selectedVillage.set(qVid);
       }
 
-      const qCid = this._route.snapshot.queryParamMap.get('customerId') || this.selectedCustomer();
+      const draft=this.initial?Number(this._route.snapshot.queryParamMap.get("draftPaise")):0;
+      const qCid =
+        (this.initial && this._route.snapshot.queryParamMap.get('customerId')) ||
+        this.selectedCustomer();
+      this.initial = false;
       if (qCid) {
         const match = list.find((c) => c.id === qCid);
         if (match) {
           this.selectedCustomer.set(match.id);
           await this.refreshSelectedScheduleState(match);
+ if(Number.isSafeInteger(draft)&&draft>0&&!this.isLoanCompleted()){this.amountInRupees.set(draft/100);this.selectedMethod.set("cash");}
         }
       }
     } catch (err) {
-      const cached = await this.idb.get<{ key: string; value: Customer[] }>(
-        'cache',
-        'customers:active',
-      );
-      if (cached?.value?.length) {
+      const cached = await this.idb.get<{ key: string; value: Customer[] }>('cache', cacheKey);
+      if (!this.offlineStatus.isOnline() && cached?.value?.length) {
         this.customers.set(cached.value);
+ const cid=this._route.snapshot.queryParamMap.get('customerId');const match=cached.value.find(c=>c.id===cid);
+ if(match){this.selectedCustomer.set(match.id);this.amountInRupees.set(match.weekly_due_amount/100);}
         this.customersLoaded.set(true);
-        this.error.set('Showing cached customers (offline).');
+        this.error.set(this.i18n.get('flow.cached'));
       } else {
         this.error.set(extractErrorMessage(err, 'Failed to load customers'));
       }
@@ -274,28 +296,31 @@ export class CollectionEntryComponent implements OnInit {
         customer.id,
         this.allocationDirection(),
       );
+      if (this.selectedCustomer() !== customer.id) return;
       this.scheduleSummary.set(summary);
 
       if (summary && summary.totalWeeks > 0) {
         if (summary.isCompleted) {
           this.amountInRupees.set(0);
         } else {
-          this.amountInRupees.set(Math.round((summary.nextUnpaidWeek?.remainingPaise ?? 0) / 100));
+          this.amountInRupees.set((summary.nextUnpaidWeek?.remainingPaise ?? 0) / 100);
         }
       } else if ((customer.total_due || 0) > 0 && (customer.outstanding_balance || 0) <= 0) {
         this.amountInRupees.set(0);
       } else {
-        this.amountInRupees.set(Math.round(customer.weekly_due_amount / 100));
+        this.amountInRupees.set(customer.weekly_due_amount / 100);
       }
     } catch {
+      if (this.selectedCustomer() !== customer.id) return;
       this.scheduleSummary.set(null);
       if ((customer.total_due || 0) > 0 && (customer.outstanding_balance || 0) <= 0) {
         this.amountInRupees.set(0);
       } else {
-        this.amountInRupees.set(Math.round(customer.weekly_due_amount / 100));
+        this.amountInRupees.set(customer.weekly_due_amount / 100);
       }
     } finally {
-      this.loadingSchedules.set(false);
+      if (this.selectedCustomer() === customer.id || !this.selectedCustomer())
+        this.loadingSchedules.set(false);
     }
   }
 
@@ -317,8 +342,11 @@ export class CollectionEntryComponent implements OnInit {
   }
 
   async onCustomerSelect(event: Event) {
-    const target = event.target as HTMLSelectElement;
-    const cid = target.value;
+    await this.selectAccount((event.target as HTMLSelectElement).value);
+  }
+  async selectAccount(cid: string) {
+    this.scheduleSummary.set(null);
+    this.amountInRupees.set(0);
     this.selectedCustomer.set(cid);
     this.reference.set('');
     this.notes.set('');
@@ -339,11 +367,11 @@ export class CollectionEntryComponent implements OnInit {
     this.amountInRupees.set(amt);
   }
 
+  private retry?: { signature: string; request: ReturnType<typeof paymentRequest> };
   async collectPayment() {
+    if (this.quickBusy() || this.loadingSchedules() || this.loading()) return;
     if (this.isLoanCompleted()) {
-      this.error.set(
-        'Loan completed — all weekly installments are already settled. Further collections are blocked.',
-      );
+      this.error.set(this.i18n.get('flow.closedLoan'));
       return;
     }
 
@@ -354,7 +382,7 @@ export class CollectionEntryComponent implements OnInit {
     }
 
     if (!this.selectedCustomer() || this.amountInRupees() <= 0) {
-      this.error.set('Please select a customer and enter a valid collection amount.');
+      this.error.set(this.i18n.get('flow.validAmount'));
       return;
     }
 
@@ -366,8 +394,18 @@ export class CollectionEntryComponent implements OnInit {
       const amountPaise = Math.round(this.amountInRupees() * 100);
       const customer = this.selectedCustomerObj();
 
+      const signature = JSON.stringify([
+        customerId,
+        amountPaise,
+        this.selectedMethod(),
+        this.reference(),
+        this.notes(),
+      ]);
+      if (this.retry?.signature !== signature)
+        this.retry = { signature, request: paymentRequest() };
       if (!this.offlineStatus.isOnline()) {
         await this.outbox.enqueue({
+          ...this.retry.request,
           customerId,
           customerName: customer?.name,
           amountPaise,
@@ -375,22 +413,14 @@ export class CollectionEntryComponent implements OnInit {
           reference: this.reference() || null,
           notes: this.notes() || null,
         });
+        this.retry = undefined;
         const collectedRupees = this.amountInRupees();
         this.amountInRupees.set(0);
         this.reference.set('');
         this.notes.set('');
-        this.success.set(
-          `Saved offline: ₹${collectedRupees.toFixed(2)} queued for sync when connection returns.`,
-        );
+        this.success.set(this.i18n.get('flow.saved') + ' ₹' + collectedRupees.toFixed(2));
         setTimeout(() => this.success.set(null), 5000);
         return;
-      }
-
-      if (customer && (customer.total_due || 0) === 0 && !this.hasActiveSchedules()) {
-        await this._collectionService.generateSchedulesForCustomer(
-          customerId,
-          customer.total_weeks || 12,
-        );
       }
 
       const res = await this._collectionService.recordWeeklyPayment(
@@ -399,18 +429,21 @@ export class CollectionEntryComponent implements OnInit {
         this.selectedMethod(),
         this.reference() || '',
         this.notes() || '',
+        this.retry.request,
       );
 
+      if (res.success) this.retry = undefined;
       if (!res.success) {
         throw new Error(res.error || 'Failed to record payment');
       }
 
       const collectedRupees = this.amountInRupees();
+      this.amountInRupees.set(0);
       this.reference.set('');
       this.notes.set('');
 
-      this.success.set(`Successfully recorded collection of ₹${collectedRupees.toFixed(2)}.`);
-      await this.loadCustomers();
+      this.success.set(this.i18n.get('flow.recorded') + ' ₹' + collectedRupees.toFixed(2));
+      await Promise.all([this.loadCustomers(), this.daily()?.reload()]);
 
       setTimeout(() => this.success.set(null), 4000);
     } catch (err) {

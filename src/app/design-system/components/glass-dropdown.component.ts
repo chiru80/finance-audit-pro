@@ -63,7 +63,6 @@ export const GLASS_DROPDOWN_LISTBOX_ROLE = 'listbox' as const;
             <span class="placeholder">{{ placeholder }}</span>
           }
         </span>
-        <span id="glass-dropdown-label-{{ dropdownId }}" class="sr-only">{{ placeholder }}</span>
         <svg
           class="glass-dropdown-chevron"
           [class.rotated]="open"
@@ -79,6 +78,10 @@ export const GLASS_DROPDOWN_LISTBOX_ROLE = 'listbox' as const;
           />
         </svg>
       </button>
+
+      <!-- Accessible name for the listbox; kept outside the trigger so it does not
+           duplicate the trigger button's own accessible name. -->
+      <span id="glass-dropdown-label-{{ dropdownId }}" class="sr-only">{{ placeholder }}</span>
 
       <!-- Dropdown Panel -->
       @if (open && !isDisabled) {
@@ -548,9 +551,7 @@ export class GlassDropdownComponent
     this.updateSelectedItem();
     const lowerQuery = this.searchQuery.trim().toLowerCase();
     this.filteredItems = lowerQuery
-      ? this.items.filter(
-          (item) => item.divider || item.label.toLowerCase().includes(lowerQuery),
-        )
+      ? this.items.filter((item) => item.divider || item.label.toLowerCase().includes(lowerQuery))
       : [...this.items];
   }
 
@@ -582,7 +583,11 @@ export class GlassDropdownComponent
   }
 
   private updateSelectedItem() {
-    if (this.selectedValue !== null && this.selectedValue !== undefined && this.selectedValue !== '') {
+    if (
+      this.selectedValue !== null &&
+      this.selectedValue !== undefined &&
+      this.selectedValue !== ''
+    ) {
       this.selectedItem = this.items.find((item) => item.value === this.selectedValue) || null;
     } else {
       this.selectedItem = null;

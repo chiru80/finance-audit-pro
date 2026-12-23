@@ -61,7 +61,8 @@ describe('Auth Guards', () => {
   describe('adminGuard', () => {
     it('should allow access when the authenticated user is the owner', async () => {
       const mockAuthService = {
-        isAuthenticated: () => true,
+        user: () => ({ id: 'owner' }),
+        signOut: vi.fn(),
       };
       const mockSupabaseService = {
         client: { rpc: vi.fn(() => Promise.resolve({ data: true, error: null })) },
@@ -86,7 +87,8 @@ describe('Auth Guards', () => {
 
     it('should deny access and redirect when the authenticated user is not the owner', async () => {
       const mockAuthService = {
-        isAuthenticated: () => true,
+        user: () => ({ id: 'owner' }),
+        signOut: vi.fn(),
       };
       const mockSupabaseService = {
         client: { rpc: vi.fn(() => Promise.resolve({ data: false, error: null })) },
@@ -104,19 +106,25 @@ describe('Auth Guards', () => {
         adminGuard(dummyRoute, dummyState),
       );
       expect(result).toBe(mockUrlTree);
-      expect(mockCreateUrlTree).toHaveBeenCalledWith(['/dashboard']);
+      expect(mockCreateUrlTree).toHaveBeenCalledWith(['/login'], {
+        queryParams: { error: 'owner_required' },
+      });
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('should deny access and redirect when user is not authenticated', async () => {
       const mockAuthService = {
-        isAuthenticated: () => false,
+        user: () => null,
       };
 
       const injector = Injector.create({
         providers: [
           { provide: Router, useValue: mockRouter },
           { provide: AuthService, useValue: mockAuthService },
+          {
+            provide: SupabaseService,
+            useValue: { getSession: async () => ({ data: { session: null } }) },
+          },
         ],
       });
 

@@ -73,7 +73,9 @@
   border-radius: 999px;
   border: 1px solid var(--glass-border-subtle);
   background: var(--glass-surface-base);
-  box-shadow: var(--glass-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow:
+    var(--glass-shadow-sm),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .fx-topbar-nav-pill {
@@ -119,7 +121,9 @@
   border-radius: 999px;
   border: 1px solid var(--glass-border-subtle);
   background: var(--glass-surface-base);
-  box-shadow: var(--glass-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow:
+    var(--glass-shadow-sm),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .fx-topbar-divider {

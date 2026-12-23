@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { AuthService } from './auth/auth.service';
+import { paymentRequest } from './utils/payment-request';
 import {
   computeCustomerScheduleSummary,
   type CustomerScheduleSummary,
@@ -10,12 +10,40 @@ import {
 import { formatPaiseToINR } from './utils/currency.utils';
 import { toAppError } from './utils/error.utils';
 
+export interface ScheduleRow {
+  id: string;
+  week_start_date: string;
+  week_end_date: string;
+  due_date: string;
+  due_amount: number;
+  payment_id: string | null;
+  paid: boolean;
+  absence_recorded: boolean;
+  absence_approved: boolean | null;
+}
+interface HistoryRow {
+  id: string;
+  original_payment_id: string;
+  customer_id: string;
+  payment_date: string;
+  payment_method: string;
+  amount: number;
+  reference?: string;
+  notes?: string;
+  reversed: boolean;
+}
+interface AllocationRow {
+  id: string;
+  payment_id: string;
+  schedule_id: string;
+  amount: number;
+  weekly_schedules?: { week_start_date: string; due_date: string };
+}
 @Injectable({
   providedIn: 'root',
 })
 export class CollectionService {
   private readonly _supabaseService = inject(SupabaseService);
-  private readonly _authService = inject(AuthService);
 
   success = signal<string | null>(null);
 
@@ -42,7 +70,10 @@ export class CollectionService {
         'id, week_start_date, week_end_date, due_date, due_amount, paid, payment_id, absence_recorded, absence_approved',
       )
       .eq('customer_id', customerId) as unknown as {
-      order?: (col: string, opts: { ascending: boolean }) => Promise<{ data: unknown; error: unknown }>;
+      order?: (
+        col: string,
+        opts: { ascending: boolean },
+      ) => Promise<{ data: unknown; error: unknown }>;
     } & Promise<{ data: unknown; error: unknown }>;
 
     const { data: schedRows, error: schedErr } =
@@ -95,15 +126,15 @@ export class CollectionService {
     method: 'cash' | 'online' | 'cheque' | 'other',
     reference: string = '',
     notes: string = '',
+    request?: ReturnType<typeof paymentRequest>,
   ) {
     try {
-      if (amount_paise <= 0) {
+      if (!Number.isSafeInteger(amount_paise) || amount_paise <= 0) {
         throw new Error('Amount must be greater than 0');
       }
 
-      // Guard before touching RPC or direct fallback: never accept payments once completed
-      // or exceeding remaining unpaid balance across weeks.
-      const schedSummary = await this.getCustomerScheduleStatuses(customerId);
+      // Retries must reach the database even when the original request settled the loan.
+      const schedSummary = request ? null : await this.getCustomerScheduleStatuses(customerId);
       if (schedSummary && schedSummary.totalWeeks > 0) {
         if (schedSummary.isCompleted || schedSummary.totalRemainingPaise <= 0) {
           throw new Error(
@@ -117,30 +148,24 @@ export class CollectionService {
         }
       }
 
+      const { requestKey, collectionDate } = request ?? paymentRequest();
       const { data, error } = await this._supabaseService.client.rpc('record_weekly_payment', {
         p_customer_id: customerId,
         p_amount_paise: amount_paise,
         p_method: method,
         p_reference: reference || null,
         p_notes: notes || null,
+        p_request_key: requestKey,
+        p_collection_date: collectionDate,
       });
 
       if (error) {
-        if (this.isRpcTypeOrMissingError(error)) {
-          return await this.recordPaymentDirectFallback(
-            customerId,
-            amount_paise,
-            method,
-            reference,
-            notes,
-          );
-        }
         throw this.toError(error, 'Failed to record payment');
       }
 
       const result = Array.isArray(data) ? data[0] : data;
-      if (result && result.success === false) {
-        throw new Error(result.error_message || 'Payment recording failed');
+      if (!result?.success || !result.payment_id) {
+        throw new Error(result?.error_message || 'Payment recording failed');
       }
 
       this.showSuccess('Payment recorded successfully');
@@ -159,10 +184,6 @@ export class CollectionService {
       });
 
       if (error) {
-        if (this.isRpcTypeOrMissingError(error)) {
-          const created = await this.ensureSchedulesDirect(customerId, weeksCount);
-          return { success: true, schedules_created: created };
-        }
         throw this.toError(error, 'Failed to generate schedules');
       }
 
@@ -177,212 +198,6 @@ export class CollectionService {
         error: this.toError(err, 'Failed to generate schedules').message,
       };
     }
-  }
-
-  private isRpcTypeOrMissingError(err: unknown): boolean {
-    if (!err || typeof err !== 'object') return false;
-    const e = err as { code?: string; message?: string };
-    return (
-      e.code === '42804' ||
-      e.code === '42703' ||
-      e.code === 'PGRST202' ||
-      !!e.message?.includes('does not match function result type') ||
-      !!e.message?.includes('does not exist') ||
-      !!e.message?.includes('has no field')
-    );
-  }
-
-  private async ensureSchedulesDirect(customerId: string, defaultWeeks = 12): Promise<number> {
-    const client = this._supabaseService.client;
-    const { data: existing, error: existingErr } = await client
-      .from('weekly_schedules')
-      .select('id, week_start_date')
-      .eq('customer_id', customerId);
-
-    if (existingErr) throw this.toError(existingErr, 'Failed to check weekly schedules');
-    if (existing && existing.length > 0) return 0;
-
-    const { data: cust, error: custErr } = await client
-      .from('customers')
-      .select('weekly_due_amount, total_weeks')
-      .eq('id', customerId)
-      .single();
-
-    if (custErr) throw this.toError(custErr, 'Failed to load customer schedule terms');
-
-    const dueAmount = Number((cust as any)?.weekly_due_amount || 0);
-    const totalWeeks = Math.min(52, Math.max(1, Number((cust as any)?.total_weeks) || defaultWeeks));
-    if (dueAmount <= 0) return 0;
-
-    const now = new Date();
-    const day = now.getDay();
-    const daysUntilNextMonday = day === 1 ? 0 : (8 - day) % 7 || 7;
-    const firstMonday = new Date(now);
-    firstMonday.setDate(now.getDate() + daysUntilNextMonday);
-
-    const rows = Array.from({ length: totalWeeks }, (_, idx) => {
-      const start = new Date(firstMonday);
-      start.setDate(firstMonday.getDate() + idx * 7);
-      const end = new Date(start);
-      end.setDate(start.getDate() + 6);
-      const startIso = start.toISOString().split('T')[0];
-      const endIso = end.toISOString().split('T')[0];
-      return {
-        customer_id: customerId,
-        week_start_date: startIso,
-        week_end_date: endIso,
-        due_date: startIso,
-        due_amount: dueAmount,
-        paid: false,
-        payment_id: null,
-        absence_recorded: false,
-        absence_approved: null,
-      };
-    });
-
-    const { error: insertErr } = await client.from('weekly_schedules').insert(rows);
-    if (insertErr) throw this.toError(insertErr, 'Failed to generate weekly schedules');
-    return rows.length;
-  }
-
-  private async recordPaymentDirectFallback(
-    customerId: string,
-    amountPaise: number,
-    method: 'cash' | 'online' | 'cheque' | 'other',
-    reference: string,
-    notes: string,
-  ) {
-    if (amountPaise <= 0) {
-      throw new Error('Amount must be greater than 0');
-    }
-
-    const user = this._authService.user();
-    if (!user?.id) {
-      throw new Error('User not authenticated');
-    }
-
-    const client = this._supabaseService.client;
-    await this.ensureSchedulesDirect(customerId, 12);
-
-    const { data: unpaid, error: schedErr } = await client
-      .from('weekly_schedules')
-      .select('id, due_amount, due_date, week_start_date, week_end_date, paid')
-      .eq('customer_id', customerId)
-      .eq('paid', false)
-      .gt('due_amount', 0)
-      .order('due_date', { ascending: true });
-
-    if (schedErr) throw this.toError(schedErr, 'Failed to load unpaid schedules');
-
-    const unpaidRows = (unpaid || []) as Array<RawScheduleRow>;
-    const unpaidIds = unpaidRows.map((s) => s.id).filter(Boolean);
-
-    const alreadyAllocatedBySchedule = new Map<string, number>();
-    const allocReadBuilder = client.from('payment_allocations');
-    if (unpaidIds.length > 0 && allocReadBuilder && typeof allocReadBuilder.select === 'function') {
-      const { data: allocRows } = await allocReadBuilder
-        .select('payment_id, schedule_id, amount')
-        .in('schedule_id', unpaidIds);
-      const reversedIds = new Set<string>();
-      const histBuilder = client.from('payment_history');
-      if (histBuilder && typeof histBuilder.select === 'function') {
-        const { data: revRows } = await histBuilder
-          .select('original_payment_id')
-          .eq('customer_id', customerId)
-          .eq('reversed', true);
-        if (Array.isArray(revRows)) {
-          for (const r of revRows as Array<{ original_payment_id?: string }>) {
-            if (r.original_payment_id) reversedIds.add(r.original_payment_id);
-          }
-        }
-      }
-      if (Array.isArray(allocRows)) {
-        for (const a of allocRows as RawAllocationRow[]) {
-          if (reversedIds.has(a.payment_id)) continue;
-          alreadyAllocatedBySchedule.set(
-            a.schedule_id,
-            (alreadyAllocatedBySchedule.get(a.schedule_id) ?? 0) + (Number(a.amount) || 0),
-          );
-        }
-      }
-    }
-
-    const totalRemaining = unpaidRows.reduce((sum, s) => {
-      const already = alreadyAllocatedBySchedule.get(s.id) ?? 0;
-      return sum + Math.max(0, Number(s.due_amount || 0) - already);
-    }, 0);
-
-    if (unpaidRows.length === 0 || totalRemaining <= 0) {
-      throw new Error(
-        'Loan completed — all weekly installments are already paid in full. No further collections allowed.',
-      );
-    }
-
-    if (amountPaise > totalRemaining) {
-      throw new Error(
-        `Amount (${formatPaiseToINR(amountPaise)}) exceeds remaining unpaid balance (${formatPaiseToINR(totalRemaining)}) across unpaid weeks.`,
-      );
-    }
-
-    const { data: payment, error: paymentErr } = await client
-      .from('payments')
-      .insert({
-        customer_id: customerId,
-        profile_id: user.id,
-        amount: amountPaise,
-        payment_method: method,
-        reference: reference || null,
-        payment_date: new Date().toISOString().split('T')[0],
-        notes: notes || null,
-      })
-      .select()
-      .single();
-
-    if (paymentErr) throw this.toError(paymentErr, 'Failed to record payment');
-
-    const paymentId = (payment as { id: string }).id;
-    let remaining = amountPaise;
-    let allocatedTotal = 0;
-
-    for (const sched of unpaidRows) {
-      if (remaining <= 0) break;
-      const already = alreadyAllocatedBySchedule.get(sched.id) ?? 0;
-      const due = Number(sched.due_amount || 0);
-      const weekRemaining = Math.max(0, due - already);
-      const alloc = Math.min(remaining, weekRemaining);
-      if (alloc <= 0) continue;
-
-      const { error: allocErr } = await client.from('payment_allocations').insert({
-        payment_id: paymentId,
-        schedule_id: sched.id,
-        amount: alloc,
-      });
-      if (allocErr) throw this.toError(allocErr, 'Failed to allocate payment');
-
-      const { error: updErr } = await client
-        .from('weekly_schedules')
-        .update({
-          paid: already + alloc >= due,
-          payment_id: paymentId,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', sched.id);
-      if (updErr) throw this.toError(updErr, 'Failed to update weekly schedule');
-
-      remaining -= alloc;
-      allocatedTotal += alloc;
-    }
-
-    this.showSuccess('Payment recorded successfully');
-    return {
-      success: true,
-      data: {
-        success: true,
-        payment_id: paymentId,
-        error_message: null,
-        allocated_paise: allocatedTotal,
-      },
-    };
   }
 
   private toError(err: unknown, fallback: string): Error {
@@ -425,10 +240,10 @@ export class CollectionService {
 
       if (error) throw error;
 
-      const rows = (history || []) as any[];
+      const rows = (history || []) as HistoryRow[];
       const paymentIds = rows.map((r) => r.original_payment_id).filter(Boolean);
 
-      const allocationsByPayment = new Map<string, any[]>();
+      const allocationsByPayment = new Map<string, AllocationRow[]>();
       if (paymentIds.length) {
         const { data: allocs, error: allocError } = await this._supabaseService.client
           .from('payment_allocations')
@@ -438,7 +253,7 @@ export class CollectionService {
           .in('payment_id', paymentIds);
 
         if (allocError) throw allocError;
-        for (const a of (allocs || []) as any[]) {
+        for (const a of (allocs || []) as unknown as AllocationRow[]) {
           if (!allocationsByPayment.has(a.payment_id)) allocationsByPayment.set(a.payment_id, []);
           allocationsByPayment.get(a.payment_id)!.push(a);
         }
@@ -449,8 +264,7 @@ export class CollectionService {
         payment_allocations: allocationsByPayment.get(r.original_payment_id) || [],
       }));
     } catch (err) {
-      console.error('Failed to get payment history:', err);
-      return [];
+      throw this.toError(err, 'Failed to get payment history');
     }
   }
 
@@ -463,11 +277,6 @@ export class CollectionService {
       });
 
       if (error) {
-        if (this.isRpcTypeOrMissingError(error)) {
-          await this.recordAbsenceDirectFallback(customerId, weekStartDate, reason);
-          this.showSuccess('Absence recorded');
-          return { success: true, data: { success: true } };
-        }
         throw this.toError(error, 'Failed to record absence');
       }
       const res = Array.isArray(data) ? data[0] : data;
@@ -490,11 +299,6 @@ export class CollectionService {
       });
 
       if (error) {
-        if (this.isRpcTypeOrMissingError(error)) {
-          await this.approveAbsenceDirectFallback(absenceId, approve);
-          this.showSuccess(approve ? 'Absence approved' : 'Absence rejected');
-          return { success: true, data: { success: true } };
-        }
         throw this.toError(error, 'Failed to update absence approval');
       }
       const res = Array.isArray(data) ? data[0] : data;
@@ -528,79 +332,6 @@ export class CollectionService {
     } catch (err) {
       return { success: false, error: this.toError(err, 'Failed to reverse payment').message };
     }
-  }
-
-  private async recordAbsenceDirectFallback(
-    customerId: string,
-    weekStartDate: string,
-    reason: string,
-  ) {
-    const client = this._supabaseService.client;
-    const start = new Date(weekStartDate);
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    const weekEndIso = end.toISOString().split('T')[0];
-
-    const { data: settingsRows } = await client
-      .from('settings')
-      .select('value')
-      .eq('key', 'absence_requires_approval')
-      .maybeSingle();
-    const requiresApproval = settingsRows?.value !== 'false';
-    const absenceStatus = requiresApproval ? 'pending' : 'approved';
-    const absenceApproved = requiresApproval ? null : true;
-
-    const { error: insErr } = await client.from('absences').insert({
-      customer_id: customerId,
-      week_start_date: weekStartDate,
-      week_end_date: weekEndIso,
-      reason,
-      status: absenceStatus,
-    });
-    if (insErr) throw this.toError(insErr, 'Failed to record absence');
-
-    const { error: updErr } = await client
-      .from('weekly_schedules')
-      .update({
-        absence_recorded: true,
-        absence_approved: absenceApproved,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('customer_id', customerId)
-      .eq('week_start_date', weekStartDate);
-    if (updErr) throw this.toError(updErr, 'Failed to mark schedule absent');
-  }
-
-  private async approveAbsenceDirectFallback(absenceId: string, approve: boolean) {
-    const client = this._supabaseService.client;
-    const { data: absRow, error: fetchErr } = await client
-      .from('absences')
-      .select('id, customer_id, week_start_date')
-      .eq('id', absenceId)
-      .single();
-    if (fetchErr) throw this.toError(fetchErr, 'Absence record not found');
-
-    const nextStatus = approve ? 'approved' : 'rejected';
-    const userId = this._authService.user()?.id ?? null;
-    const { error: absErr } = await client
-      .from('absences')
-      .update({
-        status: nextStatus,
-        approved_by: userId,
-        approved_at: new Date().toISOString(),
-      })
-      .eq('id', absenceId);
-    if (absErr) throw this.toError(absErr, 'Failed to update absence');
-
-    const { error: schedErr } = await client
-      .from('weekly_schedules')
-      .update({
-        absence_approved: approve,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('customer_id', (absRow as any).customer_id)
-      .eq('week_start_date', (absRow as any).week_start_date);
-    if (schedErr) throw this.toError(schedErr, 'Failed to update weekly schedule');
   }
 
   async getCustomerAbsences(customerId: string) {

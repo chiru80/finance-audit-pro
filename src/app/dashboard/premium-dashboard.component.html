@@ -12,7 +12,7 @@
       </p>
     </div>
 
-    <div class="ol-header-actions">
+    <div class="ol-header-actions"><a class="ol-link-sm" routerLink="/operations">Performance &amp; cash book →</a>
       <div class="ol-meta-cluster">
         <span
           class="ol-sync-pill"
@@ -77,10 +77,7 @@
           </svg>
           <span class="hidden sm:inline text-xs font-semibold">Alerts</span>
           @if (metrics(); as m) {
-            <span
-              class="ol-notif-count"
-              [class.is-alert]="m.actionCenter.totalAlerts > 0"
-            >
+            <span class="ol-notif-count" [class.is-alert]="m.actionCenter.totalAlerts > 0">
               {{ m.actionCenter.totalAlerts }}
             </span>
           }
@@ -136,7 +133,9 @@
       <div class="ol-notif-drawer-head">
         <div>
           <h2 class="ol-card-title">Live Operations Notifications</h2>
-          <p class="ol-card-sub">Real-time exceptions detected across ledger, schedules, and outbox.</p>
+          <p class="ol-card-sub">
+            Real-time exceptions detected across ledger, schedules, and outbox.
+          </p>
         </div>
         <button type="button" class="ol-text-btn" (click)="notificationsOpen.set(false)">
           Dismiss
@@ -153,15 +152,21 @@
             <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-notif-item">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
-                  <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{ item.badge }}</span>
+                  <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{
+                    item.badge
+                  }}</span>
                   <span class="truncate text-sm font-semibold text-[var(--text-primary)]">
                     {{ item.title }}
                   </span>
                 </div>
-                <p class="mt-1 truncate text-xs text-[var(--text-secondary)]">{{ item.subtitle }}</p>
+                <p class="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                  {{ item.subtitle }}
+                </p>
               </div>
               @if (item.amountPaise !== null) {
-                <span class="font-mono text-sm font-semibold text-[var(--text-primary)] tabular-nums">
+                <span
+                  class="font-mono text-sm font-semibold text-[var(--text-primary)] tabular-nums"
+                >
                   {{ item.amountPaise | money }}
                 </span>
               }
@@ -285,15 +290,8 @@
                 · {{ vn }}
               }
             </span>
-            <span
-              class="ol-reconcile-chip"
-              [class.is-balanced]="m.reconciliation.isBalanced"
-            >
-              {{
-                m.reconciliation.isBalanced
-                  ? 'Ledger Reconciled'
-                  : 'Allocation Check Pending'
-              }}
+            <span class="ol-reconcile-chip" [class.is-balanced]="m.reconciliation.isBalanced">
+              {{ m.reconciliation.isBalanced ? 'Ledger Reconciled' : 'Allocation Check Pending' }}
             </span>
           </div>
 
@@ -347,7 +345,9 @@
       <div class="ol-section-head">
         <div>
           <h2 class="ol-section-title">Portfolio Key Performance Indicators</h2>
-          <p class="ol-section-sub">Click any KPI card to drill down into the underlying records.</p>
+          <p class="ol-section-sub">
+            Click any KPI card to drill down into the underlying records.
+          </p>
         </div>
       </div>
 
@@ -361,7 +361,9 @@
           <fx-gold-stat-card
             [label]="'dashboard.total_customers' | i18n"
             [value]="m.kpis.totalCustomers"
-            [subValue]="m.kpis.activeCustomers + ' active · ' + m.kpis.customersWithDues + ' with dues'"
+            [subValue]="
+              m.kpis.activeCustomers + ' active · ' + m.kpis.customersWithDues + ' with dues'
+            "
             [icon]="statIcons.customers"
             [interactive]="true"
             [editorialValue]="true"
@@ -380,10 +382,14 @@
           />
         </a>
 
-        <a [routerLink]="['/ledger']" class="ol-kpi-link" aria-label="View verified ledger collections">
+        <a
+          [routerLink]="['/ledger']"
+          class="ol-kpi-link"
+          aria-label="View verified ledger collections"
+        >
           <fx-gold-stat-card
             label="Total Collections"
-            [value]="(m.kpis.totalCollectionsLifetime | money)"
+            [value]="m.kpis.totalCollectionsLifetime | money"
             [subValue]="'Allocated: ' + (m.kpis.totalAllocatedRecovered | money)"
             [icon]="statIcons.collections"
             color="success"
@@ -400,8 +406,10 @@
         >
           <fx-gold-stat-card
             label="Outstanding Dues"
-            [value]="(m.kpis.outstandingDues | money)"
-            [subValue]="'Overdue: ' + (m.kpis.overdueAmount | money) + ' (' + m.kpis.overdueCount + ' wks)'"
+            [value]="m.kpis.outstandingDues | money"
+            [subValue]="
+              'Overdue: ' + (m.kpis.overdueAmount | money) + ' (' + m.kpis.overdueCount + ' wks)'
+            "
             [icon]="statIcons.outstanding"
             color="warning"
             [interactive]="true"
@@ -418,7 +426,8 @@
           <span class="ol-eyebrow">Decision Queue</span>
           <h2 id="action-center-title" class="ol-card-title">Action Center</h2>
           <p class="ol-card-sub">
-            Immediate operational bottlenecks across overdue installments, online gateways, outbox sync, and audit governance.
+            Immediate operational bottlenecks across overdue installments, online gateways, outbox
+            sync, and audit governance.
           </p>
         </div>
 
@@ -461,7 +470,9 @@
             [class.is-active]="actionTab() === 'offline'"
             (click)="actionTab.set('offline')"
           >
-            Offline Sync ({{ m.actionCenter.offlineFailedCount + m.actionCenter.offlinePendingCount }})
+            Offline Sync ({{
+              m.actionCenter.offlineFailedCount + m.actionCenter.offlinePendingCount
+            }})
           </button>
           <button
             type="button"
@@ -492,14 +503,20 @@
               <ul class="ol-queue-list">
                 @for (item of m.actionCenter.overdueItems; track item.id) {
                   <li>
-                    <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-queue-row">
+                    <a
+                      [routerLink]="item.route"
+                      [queryParams]="item.queryParams"
+                      class="ol-queue-row"
+                    >
                       <div class="min-w-0 flex-1">
                         <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
                           {{ item.title }}
                         </p>
                         <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
                       </div>
-                      <span class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums">
+                      <span
+                        class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums"
+                      >
                         {{ item.amountPaise | money }}
                       </span>
                     </a>
@@ -527,14 +544,20 @@
               <ul class="ol-queue-list">
                 @for (item of m.actionCenter.pendingItems; track item.id) {
                   <li>
-                    <a [routerLink]="item.route" [queryParams]="item.queryParams" class="ol-queue-row">
+                    <a
+                      [routerLink]="item.route"
+                      [queryParams]="item.queryParams"
+                      class="ol-queue-row"
+                    >
                       <div class="min-w-0 flex-1">
                         <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
                           {{ item.title }}
                         </p>
                         <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
                       </div>
-                      <span class="font-mono text-xs font-semibold text-[var(--color-warning-text)] tabular-nums">
+                      <span
+                        class="font-mono text-xs font-semibold text-[var(--color-warning-text)] tabular-nums"
+                      >
                         {{ item.amountPaise | money }}
                       </span>
                     </a>
@@ -569,7 +592,9 @@
                         </p>
                         <p class="truncate text-xs text-[var(--text-muted)]">{{ item.subtitle }}</p>
                       </div>
-                      <span class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums">
+                      <span
+                        class="font-mono text-xs font-semibold text-[var(--color-danger-text)] tabular-nums"
+                      >
                         {{ item.amountPaise | money }}
                       </span>
                     </a>
@@ -586,7 +611,8 @@
               <div>
                 <span class="ol-queue-label is-warning">Offline Sync Queue</span>
                 <p class="ol-queue-stat">
-                  {{ m.actionCenter.offlineFailedCount }} failed · {{ m.actionCenter.offlinePendingCount }} queued
+                  {{ m.actionCenter.offlineFailedCount }} failed ·
+                  {{ m.actionCenter.offlinePendingCount }} queued
                 </p>
               </div>
               <a [routerLink]="['/outbox']" class="ol-link-sm">Open Outbox</a>
@@ -602,9 +628,13 @@
                         <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
                           {{ item.title }}
                         </p>
-                        <p class="truncate text-xs text-[var(--color-danger-text)]">{{ item.subtitle }}</p>
+                        <p class="truncate text-xs text-[var(--color-danger-text)]">
+                          {{ item.subtitle }}
+                        </p>
                       </div>
-                      <span class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                      <span
+                        class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums"
+                      >
                         {{ item.amountPaise | money }}
                       </span>
                     </a>
@@ -620,12 +650,16 @@
             <div class="ol-queue-head">
               <div>
                 <span class="ol-queue-label is-champagne">Important Audit Alerts</span>
-                <p class="ol-queue-stat">{{ m.actionCenter.auditAlerts.length }} active governance signal(s)</p>
+                <p class="ol-queue-stat">
+                  {{ m.actionCenter.auditAlerts.length }} active governance signal(s)
+                </p>
               </div>
               <a [routerLink]="['/audit-log']" class="ol-link-sm">Full Audit Log</a>
             </div>
             @if (m.actionCenter.auditAlerts.length === 0) {
-              <p class="ol-queue-empty">No pending absence approvals, reversals, or exception logs.</p>
+              <p class="ol-queue-empty">
+                No pending absence approvals, reversals, or exception logs.
+              </p>
             } @else {
               <ul class="ol-queue-list ol-queue-list--2col">
                 @for (item of m.actionCenter.auditAlerts; track item.id) {
@@ -633,7 +667,9 @@
                     <a [routerLink]="item.route" class="ol-queue-row">
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                          <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{ item.badge }}</span>
+                          <span class="ol-pill" [class]="'ol-pill--' + item.severity">{{
+                            item.badge
+                          }}</span>
                           <p class="truncate text-sm font-semibold text-[var(--text-primary)]">
                             {{ item.title }}
                           </p>
@@ -643,7 +679,9 @@
                         </p>
                       </div>
                       @if (item.amountPaise !== null) {
-                        <span class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                        <span
+                          class="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums"
+                        >
                           {{ item.amountPaise | money }}
                         </span>
                       }
@@ -663,7 +701,8 @@
         <div>
           <h2 class="ol-section-title">Financial Analytics & Velocity</h2>
           <p class="ol-section-sub">
-            Charts derived strictly from ledger payments, weekly schedules, and village customer balances.
+            Charts derived strictly from ledger payments, weekly schedules, and village customer
+            balances.
           </p>
         </div>
       </div>
@@ -790,7 +829,9 @@
           <div class="ol-card-head">
             <div>
               <h3 class="ol-card-title">Outstanding Amount Trends</h3>
-              <p class="ol-card-sub">Cumulative scheduled dues minus cumulative ledger collections</p>
+              <p class="ol-card-sub">
+                Cumulative scheduled dues minus cumulative ledger collections
+              </p>
             </div>
             <span class="ol-chip">Current {{ m.summary.outstandingAmount | money }}</span>
           </div>
@@ -847,7 +888,8 @@
           <div>
             <h3 class="ol-card-title">Village-Wise Collection Performance</h3>
             <p class="ol-card-sub">
-              Collections, outstanding exposure, and efficiency by village · Click a village to filter
+              Collections, outstanding exposure, and efficiency by village · Click a village to
+              filter
             </p>
           </div>
           <a [routerLink]="['/villages']" class="ol-link-sm">Manage Villages</a>
@@ -870,7 +912,10 @@
                 </tr>
               </thead>
               <tbody>
-                @for (row of m.analytics.villagePerformance; track row.villageName + row.villageId) {
+                @for (
+                  row of m.analytics.villagePerformance;
+                  track row.villageName + row.villageId
+                ) {
                   <tr>
                     <td>
                       <button
@@ -879,14 +924,18 @@
                         [disabled]="!row.villageId"
                         (click)="row.villageId && selectVillageDrill(row.villageId)"
                       >
-                        <span class="font-semibold text-[var(--text-primary)]">{{ row.villageName }}</span>
+                        <span class="font-semibold text-[var(--text-primary)]">{{
+                          row.villageName
+                        }}</span>
                         @if (!row.isActive) {
                           <span class="ol-pill ol-pill--neutral">Archived</span>
                         }
                       </button>
                     </td>
                     <td class="text-right font-mono tabular-nums">{{ row.customerCount }}</td>
-                    <td class="text-right font-mono font-semibold text-[var(--color-primary-text)] tabular-nums">
+                    <td
+                      class="text-right font-mono font-semibold text-[var(--color-primary-text)] tabular-nums"
+                    >
                       {{ row.periodCollected | money }}
                     </td>
                     <td class="text-right font-mono text-[var(--color-success-text)] tabular-nums">
@@ -934,12 +983,17 @@
           <span class="ol-eyebrow">Audit Stream</span>
           <h2 id="recent-activity-title" class="ol-card-title">Recent Activity</h2>
           <p class="ol-card-sub">
-            Collected, pending, overdue, failed, and reversed activity reconciled against the ledger.
+            Collected, pending, overdue, failed, and reversed activity reconciled against the
+            ledger.
           </p>
         </div>
 
         <div class="ol-activity-controls">
-          <div class="ol-tab-pills" role="group" aria-label="Filter recent activity by payment status">
+          <div
+            class="ol-tab-pills"
+            role="group"
+            aria-label="Filter recent activity by payment status"
+          >
             @for (tab of activityFilters; track tab.id) {
               <button
                 type="button"
@@ -965,7 +1019,9 @@
 
       @if (filteredActivity().length === 0) {
         <div class="ol-empty-state">
-          <p class="text-sm font-semibold text-[var(--text-primary)]">No matching activity records</p>
+          <p class="text-sm font-semibold text-[var(--text-primary)]">
+            No matching activity records
+          </p>
           <p class="mt-1 text-xs text-[var(--text-secondary)]">
             Record a weekly collection or clear filters to view ledger entries.
           </p>
@@ -998,7 +1054,9 @@
                         {{ item.customerName }}
                       </a>
                     } @else {
-                      <span class="font-semibold text-[var(--text-primary)]">{{ item.customerName }}</span>
+                      <span class="font-semibold text-[var(--text-primary)]">{{
+                        item.customerName
+                      }}</span>
                     }
                     <div class="text-[11px] text-[var(--text-muted)]">
                       {{ item.methodOrSource }}
@@ -1008,7 +1066,9 @@
                     </div>
                   </td>
                   <td class="text-[var(--text-secondary)]">{{ item.villageName }}</td>
-                  <td class="text-right font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                  <td
+                    class="text-right font-mono font-semibold tabular-nums text-[var(--text-primary)]"
+                  >
                     {{ item.amount | money }}
                   </td>
                   <td class="font-mono text-xs text-[var(--text-secondary)] whitespace-nowrap">
@@ -1044,7 +1104,8 @@
           <span class="ol-eyebrow">Comparisons & Export</span>
           <h2 id="financial-reports-title" class="ol-card-title">Financial Reports</h2>
           <p class="ol-card-sub">
-            Weekly & monthly period comparisons reconciled with the ledger, plus Excel CSV & PDF exports.
+            Weekly & monthly period comparisons reconciled with the ledger, plus Excel CSV & PDF
+            exports.
           </p>
         </div>
 
@@ -1072,7 +1133,9 @@
                 <p class="text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   {{ cmp.label }}
                 </p>
-                <p class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+                <p
+                  class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums"
+                >
                   {{ cmp.currentAmount | money }}
                 </p>
                 <p class="mt-1 text-xs text-[var(--text-secondary)]">{{ cmp.currentLabel }}</p>
@@ -1106,7 +1169,9 @@
           <p class="text-xs font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">
             Ledger Reconciliation Check
           </p>
-          <p class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
+          <p
+            class="mt-2 ol-compare-val text-2xl font-semibold text-[var(--text-primary)] tabular-nums"
+          >
             {{ m.reconciliation.ledgerVerifiedTotal | money }}
           </p>
           <p class="mt-1 text-xs text-[var(--text-secondary)]">

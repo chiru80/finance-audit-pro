@@ -1,33 +1,5 @@
 import type { Routes } from '@angular/router';
-import { Router } from '@angular/router';
-import { inject } from '@angular/core';
-import { SupabaseService } from './supabase.service';
-import { AuthService } from './auth/auth.service';
 import { adminGuard } from './auth/auth.guard';
-
-// Guard for authentication
-const canAuthenticate = async () => {
-  const authService = inject(AuthService);
-  const supabase = inject(SupabaseService);
-  const router = inject(Router);
-
-  if (authService.isAuthenticated()) {
-    return true;
-  }
-
-  try {
-    const session = await Promise.race([
-      supabase.getSession(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
-    ]);
-    if (session?.data?.session?.user || authService.isAuthenticated()) {
-      return true;
-    }
-  } catch (err) {
-    console.warn('Session check failed or Supabase unreachable:', err);
-  }
-  return router.createUrlTree(['/login']);
-};
 
 export const routes: Routes = [
   {
@@ -40,8 +12,11 @@ export const routes: Routes = [
     loadComponent: () => import('./auth/login.component').then((m) => m.LoginComponent),
   },
   {
+    // Registration is closed: the workspace is provisioned for a single owner account.
+    // Keep the path as a redirect so old links do not dead-end.
     path: 'signup',
-    loadComponent: () => import('./auth/signup.component').then((m) => m.SignupComponent),
+    redirectTo: 'login',
+    pathMatch: 'full',
   },
   {
     path: 'auth/callback',
@@ -50,69 +25,72 @@ export const routes: Routes = [
   },
   {
     path: 'dashboard',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./dashboard/premium-dashboard.component').then((m) => m.PremiumDashboardComponent),
   },
   {
     path: 'customers',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./customers/customer-list.component').then((m) => m.CustomerListComponent),
   },
   {
     path: 'customers/new',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./customers/customer-form.component').then((m) => m.CustomerFormComponent),
   },
   {
     path: 'customers/:id',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./customers/customer-detail.component').then((m) => m.CustomerDetailComponent),
   },
   {
     path: 'customers/:id/edit',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./customers/customer-form.component').then((m) => m.CustomerFormComponent),
   },
   {
     path: 'villages',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () => import('./villages/villages.component').then((m) => m.VillagesComponent),
   },
   {
     path: 'collections',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./collections/collection-entry.component').then((m) => m.CollectionEntryComponent),
   },
   {
     path: 'outbox',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () => import('./collections/outbox.component').then((m) => m.OutboxComponent),
   },
   {
     path: 'ledger',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () => import('./ledger/ledger.component').then((m) => m.LedgerComponent),
   },
   {
+    path:'operations',canActivate:[adminGuard],loadComponent:()=>import('./operations/operations').then(m=>m.OperationsComponent),
+  },
+  {
     path: 'reports',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () => import('./reports/reports.component').then((m) => m.ReportsComponent),
   },
   {
     path: 'online-payments',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () =>
       import('./online-payments/online-payments.component').then((m) => m.OnlinePaymentsComponent),
   },
   {
     path: 'audit-log',
-    canActivate: [() => canAuthenticate()],
+    canActivate: [adminGuard],
     loadComponent: () => import('./audit-log/audit-log.component').then((m) => m.AuditLogComponent),
   },
   {

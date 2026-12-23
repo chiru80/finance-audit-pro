@@ -98,13 +98,13 @@ export class CustomerListComponent implements OnInit {
       if (!villageRes.error && villageRes.data) {
         this.villages.set(villageRes.data as Village[]);
       }
-      await this.idb.put('cache', { key: 'customers:all', value: list, ts: Date.now() });
+      await this.idb.put('cache', { key: 'customers:all:'+sessionStorage.getItem('verified-owner'), value: list, ts: Date.now() });
     } catch (err) {
       const cached = await this.idb.get<{ key: string; value: Customer[] }>(
         'cache',
-        'customers:all',
+        'customers:all:'+sessionStorage.getItem('verified-owner'),
       );
-      if (cached?.value?.length) {
+      if (!navigator.onLine&&cached?.value?.length) {
         this.customers.set(cached.value);
         this.error.set('Showing cached customers (offline).');
       } else {
@@ -160,7 +160,7 @@ export class CustomerListComponent implements OnInit {
       const updated = this.customers().filter((c) => c.id !== id);
       this.customers.set(updated);
       this.confirmDeleteId.set(null);
-      await this.idb.put('cache', { key: 'customers:all', value: updated, ts: Date.now() });
+      await this.idb.put('cache', { key: 'customers:all:'+sessionStorage.getItem('verified-owner'), value: updated, ts: Date.now() });
     } catch (err) {
       this.error.set(extractErrorMessage(err, 'Failed to delete customer'));
     } finally {
@@ -199,10 +199,10 @@ export class CustomerListComponent implements OnInit {
 
     // Apply search query
     if (this.searchQuery()) {
-      const query = this.searchQuery().toLowerCase();
+      const query = this.searchQuery().toLowerCase().trim();
       list = list.filter(
         (c) =>
-          c.name.toLowerCase().includes(query) ||
+          c.id.includes(query)||c.borrower_id?.includes(query)||c.name.toLowerCase().includes(query) ||
           (c.phone || '').toLowerCase().includes(query) ||
           (c.email || '').toLowerCase().includes(query),
       );

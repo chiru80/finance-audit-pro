@@ -1,9 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
-import type { OnInit } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
+import type { ElementRef, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from './auth.service';
 import { SupabaseService } from '../supabase.service';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { environment } from '../../environments/environment';
 import { GlassButtonComponent } from '../design-system/components/glass-button.component';
 import { GlassInputDirective } from '../design-system/components/glass-input.directive';
@@ -14,14 +14,7 @@ import { BrandLogoComponent } from '../shared/brand-logo.component';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [
-    FormsModule,
-    RouterLink,
-    GlassButtonComponent,
-    GlassInputDirective,
-    I18nPipe,
-    BrandLogoComponent,
-  ],
+  imports: [FormsModule, GlassButtonComponent, GlassInputDirective, I18nPipe, BrandLogoComponent],
   template: `
     <div
       class="fx-auth-shell min-h-[100dvh] bg-[var(--bg-primary)] text-[var(--text-primary)] lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(400px,.95fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(460px,.9fr)]"
@@ -101,7 +94,7 @@ import { BrandLogoComponent } from '../shared/brand-logo.component';
 
           <div class="fx-card fx-auth-form-card p-6 sm:p-8 lg:p-10">
             <div class="mb-7">
-              <span class="fx-eyebrow">Sign in</span>
+              <span class="fx-eyebrow">{{ 'login.sign_in' | i18n }}</span>
               <h1 class="mt-3 text-2xl font-semibold tracking-[-0.03em]">
                 {{ 'login.title' | i18n }}
               </h1>
@@ -179,9 +172,11 @@ import { BrandLogoComponent } from '../shared/brand-logo.component';
 
             @if (error()) {
               <div
+                #errorBox
+                tabindex="-1"
                 role="alert"
                 aria-live="polite"
-                class="mb-5 rounded-[10px] border border-[var(--color-danger-border)] bg-[var(--color-danger-tint)] px-3.5 py-3 text-xs leading-relaxed text-[var(--color-danger-text)]"
+                class="mb-5 rounded-[10px] border border-[var(--color-danger-border)] bg-[var(--color-danger-tint)] px-3.5 py-3 text-xs leading-relaxed text-[var(--color-danger-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger-border)]"
               >
                 {{ error() }}
               </div>
@@ -241,17 +236,7 @@ import { BrandLogoComponent } from '../shared/brand-logo.component';
             <p
               class="mt-6 border-t border-[var(--glass-border-subtle)] pt-5 text-center text-xs text-[var(--text-secondary)]"
             >
-              @if (isEnglish()) {
-                <span>New here?</span>
-                <a routerLink="/signup" class="fx-link ml-1 font-semibold">{{
-                  'login.dont_have_account' | i18n
-                }}</a>
-              } @else {
-                <span>ఇక్కడే?</span>
-                <a routerLink="/signup" class="fx-link ml-1 font-semibold">{{
-                  'login.create_account' | i18n
-                }}</a>
-              }
+              {{ 'flow.owner' | i18n }}
             </p>
           </div>
         </div>
@@ -457,6 +442,8 @@ export class LoginComponent implements OnInit {
   private readonly _route = inject(ActivatedRoute);
   private readonly _i18nService = inject(I18nService);
 
+  private readonly errorBox = viewChild<ElementRef<HTMLElement>>('errorBox');
+
   email = '';
   password = '';
   error = signal<string | null>(null);
@@ -466,6 +453,10 @@ export class LoginComponent implements OnInit {
 
   ngOnInit() {
     const callbackError = this._route.snapshot.queryParamMap.get('error');
+    if (callbackError === 'owner_required') {
+      this.error.set(this._i18nService.get('flow.owner_required'));
+      return;
+    }
     if (callbackError === 'oauth_cancelled') {
       this.googleSignInError.set('Google sign-in was canceled. Please try again.');
     } else if (callbackError) {
@@ -517,6 +508,7 @@ export class LoginComponent implements OnInit {
 
     if (!this.email || !this.password) {
       this.error.set('Enter both your email and password to sign in.');
+      this.focusError();
       return;
     }
 
@@ -526,6 +518,7 @@ export class LoginComponent implements OnInit {
 
       if (!success) {
         this.error.set(this.friendlyAuthError(error || 'Unable to sign in.'));
+        this.focusError();
         return;
       }
 
@@ -533,6 +526,11 @@ export class LoginComponent implements OnInit {
     } finally {
       this.isSubmitting.set(false);
     }
+  }
+
+  /** Move focus to the error banner so keyboard and screen-reader users land on the reason. */
+  private focusError() {
+    setTimeout(() => this.errorBox()?.nativeElement.focus(), 0);
   }
 
   async onGoogleSignIn() {
